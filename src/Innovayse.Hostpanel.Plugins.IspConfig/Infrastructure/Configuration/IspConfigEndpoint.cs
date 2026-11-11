@@ -42,10 +42,11 @@ public sealed class IspConfigEndpoint
 
     /// <summary>Builds the endpoint of a server the host saved.</summary>
     /// <param name="server">The server: host name, optional port, the HTTPS setting, the remote user in the user name and its password in the API token.</param>
-    /// <returns>The endpoint, or <see langword="null"/> when the host name, the port, the user or the password cannot be used.</returns>
+    /// <returns>The endpoint, or <see langword="null"/> when the host name, the port, the user or the password cannot be used: missing, blank, or holding a character that cannot be sent.</returns>
     public static IspConfigEndpoint? TryCreate(PanelServerConnection server)
     {
-        if (!IspConfigInputRules.IsSendable(server.Username) || !IspConfigInputRules.IsSendable(server.ApiToken))
+        var blank = string.IsNullOrWhiteSpace(server.Username) || string.IsNullOrWhiteSpace(server.ApiToken);
+        if (blank || !IspConfigInputRules.IsSendable(server.Username) || !IspConfigInputRules.IsSendable(server.ApiToken))
         {
             return null;
         }

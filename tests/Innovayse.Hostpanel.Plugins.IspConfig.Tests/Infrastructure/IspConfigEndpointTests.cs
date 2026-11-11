@@ -70,6 +70,7 @@ public sealed class IspConfigEndpointTests
     [InlineData("isp.example.test", null, "   ", "secret")]
     [InlineData("isp.example.test", null, "user", null)]
     [InlineData("isp.example.test", null, "user", "")]
+    [InlineData("isp.example.test", null, "user", "   ")]
     [InlineData("isp.example.test", null, "us\u0001er", "secret")]
     [InlineData("isp.example.test", null, "user", "sec\uFFFFret")]
     [InlineData("", null, "user", "secret")]

@@ -6,24 +6,24 @@ namespace Innovayse.Hostpanel.Plugins.IspConfig.Tests.Domain;
 /// <summary>The policy for what may be sent to the panel: control characters, lone surrogates and the two non-characters never are.</summary>
 public sealed class IspConfigInputRulesTests
 {
-    /// <summary>Gets values with a lone or reversed surrogate, built at run time because an attribute cannot carry one.</summary>
-    public static TheoryData<string> SurrogateValues => new()
+    /// <summary>Gets values with a lone or reversed surrogate, each with a label, because a test runner cannot tell two lone surrogates apart by their printed form.</summary>
+    public static TheoryData<string, string> SurrogateValues => new()
     {
-        "lone high " + UnwritableText.LoneHigh,
-        "lone high " + UnwritableText.LoneHigh + " then text",
-        UnwritableText.LoneLow + " lone low",
-        "reversed " + UnwritableText.LoneLow + UnwritableText.LoneHigh,
-        UnwritableText.LoneHigh.ToString(),
-        UnwritableText.LoneLow.ToString(),
+        { "lone high at the end", "lone high " + UnwritableText.LoneHigh },
+        { "lone high before text", "lone high " + UnwritableText.LoneHigh + " then text" },
+        { "lone low at the start", UnwritableText.LoneLow + " lone low" },
+        { "reversed pair", "reversed " + UnwritableText.LoneLow + UnwritableText.LoneHigh },
+        { "a lone high alone", UnwritableText.LoneHigh.ToString() },
+        { "a lone low alone", UnwritableText.LoneLow.ToString() },
     };
 
     /// <summary>Gets values with U+FFFE or U+FFFF, wherever they sit.</summary>
-    public static TheoryData<string> NonCharacterValues => new()
+    public static TheoryData<string, string> NonCharacterValues => new()
     {
-        "a" + UnwritableText.NonCharacterFffe + "b",
-        "a" + UnwritableText.NonCharacterFfff + "b",
-        UnwritableText.NonCharacterFffe.ToString(),
-        UnwritableText.NonCharacterFfff.ToString(),
+        { "FFFE inside text", "a" + UnwritableText.NonCharacterFffe + "b" },
+        { "FFFF inside text", "a" + UnwritableText.NonCharacterFfff + "b" },
+        { "FFFE alone", UnwritableText.NonCharacterFffe.ToString() },
+        { "FFFF alone", UnwritableText.NonCharacterFfff.ToString() },
     };
 
     /// <summary>Ordinary text, text with spaces and punctuation, non ASCII letters and a well formed surrogate pair can be sent.</summary>
@@ -65,20 +65,22 @@ public sealed class IspConfigInputRulesTests
     }
 
     /// <summary>A lone high surrogate, a lone low surrogate and a reversed pair cannot be sent.</summary>
+    /// <param name="label">What the value shows.</param>
     /// <param name="value">The value.</param>
     [Theory]
     [MemberData(nameof(SurrogateValues))]
-    public void IsSendable_LoneSurrogate_IsFalse(string value)
+    public void IsSendable_LoneSurrogate_IsFalse(string label, string value)
     {
-        Assert.False(IspConfigInputRules.IsSendable(value));
+        Assert.False(IspConfigInputRules.IsSendable(value), label);
     }
 
     /// <summary>The non-characters U+FFFE and U+FFFF cannot be sent.</summary>
+    /// <param name="label">What the value shows.</param>
     /// <param name="value">The value.</param>
     [Theory]
     [MemberData(nameof(NonCharacterValues))]
-    public void IsSendable_NonCharacter_IsFalse(string value)
+    public void IsSendable_NonCharacter_IsFalse(string label, string value)
     {
-        Assert.False(IspConfigInputRules.IsSendable(value));
+        Assert.False(IspConfigInputRules.IsSendable(value), label);
     }
 }
