@@ -1,4 +1,142 @@
 # Hostpanel ISPConfig plugin
 
+[Hostpanel](https://github.com/innovayse/hostpanel) |
+[Documentation](https://hostpanel.innovayse.com/docs/)
+
 A provisioning plugin for [Hostpanel](https://github.com/innovayse/hostpanel) that runs hosting accounts on an ISPConfig
-server. It is owned and published by Innovayse. The plugin itself arrives in the first pull request.
+server. It is owned and published by Innovayse. It is an external plugin: a separate .NET class library that references only
+the published `Hostpanel.Sdk` package and implements `IProvisioningPanelPlugin`.
+
+- Plugin id: `ispconfig`, type `Provisioning`, capability `provisioningPanel`, server module `ispconfig`, manifest version 2.
+- SDK: `Hostpanel.Sdk` **3.5.0** from nuget.org, pinned in `Directory.Packages.props`.
+- Target: `net8.0`.
+- License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
+
+## What it does
+
+One plugin instance serves every ISPConfig server. The host sends the server with each call, and the plugin keeps no state.
+A hosting account is an ISPConfig **client** with one web site. The provisioning reference of an account is the client's user
+name, which the host chooses before the first create. The package is a **main client template**, matched by its name.
+
+Every operation opens one session on the server (`login`) and ends it (`logout`) on every path: success, refusal, failure and
+cancellation. The sign out runs on its own ten second limit, so a cancelled call still releases its session, and a sign out
+that fails never hides the outcome of the work.
+
+| Host operation | ISPConfig remote function | Notes |
+|---|---|---|
+| Create account | `client_get_by_username`, `client_templates_get_all`, `client_add`, `client_get`, `sites_web_domain_add` | The user name, password, domain, package, e-mail address and client name are checked first. A client that already holds the user name is answered `AlreadyApplied` with its domain and is never created again; one that has no site (a create that stopped half way) gets its site and is then answered `AlreadyApplied`. The package is looked at only when the client is new, so a package that has left the list cannot turn a repeat into a refusal. A client without a usable e-mail address is refused, because an invented address would be put on a real account. If the site is refused, the client this very call made is deleted again. |
+| Suspend, unsuspend | `client_get_by_username`, `client_update` with `locked` | The state is read first and written only when it differs. A refused write is followed by a second read: if the state is reached, the answer is `AlreadyApplied`. |
+| Terminate | `client_get_by_username`, `client_delete_everything` | A client that is gone is `AlreadyApplied`, also when the delete is refused and a read then finds nothing. A refused delete of a client that is still there is `Refused`. |
+| Change package | `client_get_by_username`, `client_templates_get_all`, `client_update` with `template_master` | Only main templates count. A client already on the package is `AlreadyApplied`. |
+| Change password | `client_get_by_username`, `client_update` with `password` | |
+| Single sign on | none | `NotSupported`: ISPConfig's remote API has no function that issues a sign in link. Nothing is sent. |
+| Usage | none | `NotSupported`: no usage reading of the remote API is relied on. Nothing is sent. |
+| Test connection | `login`, `client_get_all`, `logout` | Never throws for a panel that cannot be reached. The version is not reported. |
+| List accounts | `client_get_all`, `client_templates_get_all`, `client_get` | Pages of 50 in client number order; the cursor is the number of the last client of the page. A client that vanished since the listing is left out. The domain is not read, so it is reported as unknown. |
+
+Every call is one `POST` of a JSON body to `/remote/json.php?<function>`. The query string is the function name and nothing
+else, so no password, session id or account name is ever in an address. The members of a body are written in the order of the
+PHP function's signature, because the panel's JSON server hands them to the function by position. All calls go through the
+host's `IPanelTransport`; the plugin never creates its own `HttpClient`. An answer is read through a size cap of 8 MiB, by its
+announced length and while it is read.
+
+### Outcomes
+
+A refusal is an outcome only when the panel clearly and finally refused. Refusal reasons come from the plugin's own checks of
+its input and from the `code` of the panel's answer, never from the panel's `message`, which can echo what the caller sent.
+
+- Input the panel would misread is refused before any request: control characters, lone surrogates, U+FFFE and U+FFFF in a
+  user name, password, domain, package, e-mail address or client name, and values of the wrong shape, each with its reason
+  (`UsernameInvalid`, `PasswordRejected`, `DomainInvalid`, `PackageUnknown`, and `Other` for the e-mail address and the name).
+- `permission_denied` for a function is `AccessDenied`: the remote user is valid but may not call it.
+- `data_processing_error` (the panel's validation) is `PasswordRejected` for a password change, `PackageUnknown` for a package
+  change and `Other` for everything else, because a write that changes many fields cannot say which one was refused.
+- A server with no remote user, no password or an unusable address or port throws `IspConfigNotConfiguredException`; a sign in
+  the panel refuses, or HTTP 401 or 403, throws `IspConfigAccessRejectedException`. Neither is a refusal for one account. The
+  connection test reports them as `NotConfigured` and `AuthenticationFailed`.
+- Everything else that leaves the outcome open (the panel cannot be reached, answers an HTTP error, answers something that is
+  not its remote API, is too long, or answers a code the plugin does not know) throws `IspConfigApiException`, so the host
+  retries. The message names the kind of failure and the HTTP status and nothing of the answer.
+
+## Credentials
+
+The host server record supplies the ISPConfig **remote user** in its user name and that remote user's **password** in its
+**API token**. Create the remote user under System, Remote Users, and allow it the function groups the plugin calls: client
+functions, client template functions and web domain functions. Leave the port empty for 8080. The panel is reached over HTTPS
+when the server's SSL setting is on.
+
+The remote user needs these functions: `client_get_by_username`, `client_get`, `client_get_all`, `client_get_groupid`,
+`client_templates_get_all`, `client_add`, `client_update`, `client_delete_everything`, `sites_web_domain_get` and
+`sites_web_domain_add`.
+
+## Settings
+
+None. Everything the plugin needs arrives with the server.
+
+## Assumptions to verify against a real ISPConfig
+
+The tests run against a fake panel written from the ISPConfig documentation, not against a real one. Check these on a test
+server before the first release:
+
+- ISPConfig's remote API has no function that issues a sign in link and none that reports a client's usage in a form the
+  plugin relies on, which is why single sign on and usage answer `NotSupported`.
+- The answer of every function is the envelope `{"code": "...", "message": "...", "response": ...}`, `code` is `ok` for a call
+  that ran, and a body that carries the arguments by name is handed to the PHP function by position, in the order the plugin
+  writes them (the order of the documented signatures, `session_id` first).
+- The fault codes the plugin acts on: `login_failed` (a refused sign in), `permission_denied`, `no_client_found` (a lookup or a
+  write that names a client the panel does not hold) and `data_processing_error` (a write the validation rejects). Any other
+  code throws. If the panel answers a missing client with another code, every operation on a missing account throws instead of
+  answering `NotFound`.
+- `client_get_by_username` and `client_get` answer a client record, and `false`, `null`, an empty list or an empty text for a
+  client that does not exist. Numbers arrive as text or as JSON numbers; both are read.
+- `client_get_all` answers a list of client numbers.
+- `client_templates_get_all` answers a list of records with `template_id`, `template_name` and `template_type` (`m` for a
+  main template, `a` for an additional one).
+- `client_add` takes `reseller_id` 0 and the fields `contact_name`, `email`, `username`, `password`, `language`, `usertheme`,
+  `template_master` and `template_additional`, applies the limits of the main template to the new client, and answers the new
+  client's number.
+- `client_update` changes only the fields it is given (`locked`, `password`, `template_master`), and `locked` set to `y` locks
+  the client together with its sites, which is what a suspend needs.
+- `client_delete_everything` deletes the client with its sites, mailboxes and other records. The plain `client_delete` is not
+  used because terminate promises the removal of the account's data.
+- A new client's `default_webserver` is the web server its first site belongs on, and `sites_web_domain_add` accepts the field
+  set the plugin sends (`server_id`, `ip_address`, `domain`, `type` `vhost`, `vhost_type` `name`, quotas of `-1`, `php`, `ssl`
+  `n` and the flags in `IspConfigFields`).
+- `client_get_groupid` answers the group number that owns a client's records, and `sites_web_domain_get` with the filter
+  `{"sys_groupid": ..., "type": "vhost"}` answers the matching sites as a list of records with a `domain`.
+- ISPConfig keeps the number of a template on a client, not its name. A package change therefore reads the template list to
+  turn the name into a number before it compares, so a repeat after the template was deleted from the list cannot be told
+  apart from a request for an unknown package, and is answered `PackageUnknown`.
+
+## Gaps in the host
+
+The plugin is built to the SDK contract. As of the Hostpanel checkout this was written against, the host cannot yet run it:
+
+- `PluginActivator.CapabilityContracts` does not know `provisioningPanel`, so a plugin that lists it is left out as
+  `CapabilityNotImplemented`.
+- The host has no `IPanelTransport` implementation registered.
+- `ProvisioningProviderFactory` and `ServerConnectionTester` do not look for plugin panels, and `ServerModule` is a fixed enum
+  with no ISPConfig value that is mapped to the plugin's `serverModules` ids.
+- `PanelServerConnection` has no password member, so the remote user's password must be put in the API token field.
+
+## Development
+
+```bash
+dotnet build -p:NuGetAudit=false
+dotnet test --no-build
+```
+
+The marketplace pictures in `screenshots/` are rendered from the SVG sources in `design/`.
+
+Read `rules/` before changing anything. Releases are described in `rules/plugin.md`.
+
+## Brand assets
+
+The ISPConfig name and logo belong to their owner and are used here only to identify the integration. The logo is the one the
+ISPConfig website serves: https://www.ispconfig.org/assets/img/logo-mark-512.png (the mark in the page header and favicon, a
+512 by 512 PNG). The website offers no SVG version of it.
+
+- `src/Innovayse.Hostpanel.Plugins.IspConfig/assets/icon.png` is that file, byte for byte, as the plugin icon named by `icon`
+  in `plugin.json`.
+- The SVG sources in `design/` embed the same PNG unaltered. The cover and the screenshots (1600 by 1000, rendered to WebP)
+  show it on a light ground with clear space around it. The word "ISPConfig" beside it is plain text, not a drawn logo.
