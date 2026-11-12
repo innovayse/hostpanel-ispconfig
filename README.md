@@ -8,7 +8,7 @@ server. It is owned and published by Innovayse. It is an external plugin: a sepa
 the published `Hostpanel.Sdk` package and implements `IProvisioningPanelPlugin`.
 
 - Plugin id: `ispconfig`, type `Provisioning`, capability `provisioningPanel`, server module `ispconfig`, manifest version 2.
-- SDK: `Hostpanel.Sdk` **3.5.0** from nuget.org, pinned in `Directory.Packages.props`.
+- SDK: `Hostpanel.Sdk` **3.7.0** from nuget.org, pinned in `Directory.Packages.props`.
 - Target: `net8.0`.
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
 
@@ -179,12 +179,14 @@ rest on a test server before the first release:
 
 ## Self signed certificates
 
-The plugin reaches the panel only through the `HttpClient` that the host's `IPanelTransport` creates, and that client
-validates the server certificate against the system trust store. The SDK transport offers no setting that accepts a self
-signed certificate or pins one, and the plugin never builds a client of its own to work around that. ISPConfig installs with
-a self signed certificate by default, so a panel must serve a certificate that the host trusts (for example one from a public
-authority) until the SDK transport can trust a certificate per server. That is a need of SDK 3.7.0. Plain HTTP works when the
-server's SSL setting is off, but it sends the remote user's password in clear text and is for tests only.
+The plugin reaches the panel only through the `HttpClient` that the host's `IPanelTransport` creates for the server, and
+that client validates the server certificate against the system trust store. ISPConfig installs with a self signed
+certificate by default. Whether to trust one is the operator's decision, made per server: turn on the setting "accept a
+self signed certificate" for the ISPConfig server in Hostpanel. The host then trusts the certificate of that one host
+name and port and of nothing else, and the plugin never builds a client of its own to get around the check. With the
+setting off, a panel must serve a certificate that the host trusts, for example one from a public authority. This needs
+a host of 3.7.0 or later, which `minHostVersion` in `plugin.json` states. Plain HTTP works when the server's SSL
+setting is off, but it sends the remote user's password in clear text and is for tests only.
 
 ## Gaps in the host
 

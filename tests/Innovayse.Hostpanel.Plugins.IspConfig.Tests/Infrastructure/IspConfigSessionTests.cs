@@ -163,6 +163,21 @@ public sealed class IspConfigSessionTests
     }
 
     /// <summary>
+    /// The client of a session is created for the server being opened, so the operator's setting for a self signed
+    /// certificate of that server applies.
+    /// </summary>
+    [Fact]
+    public async Task Open_CreatesTheClientForTheServer()
+    {
+        var server = ProviderHarness.Server();
+
+        await new IspConfigGateway(Harness.Transport, Harness.Clock, Harness.Log)
+            .OpenSessionAsync(server, CancellationToken.None);
+
+        Assert.Same(server, Harness.Transport.LastServer);
+    }
+
+    /// <summary>
     /// A server without a remote user or password throws the typed exception and no client is created.
     /// </summary>
     [Fact]
