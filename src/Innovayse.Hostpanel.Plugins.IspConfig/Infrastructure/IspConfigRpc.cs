@@ -269,6 +269,6 @@ internal sealed class IspConfigRpc : IDisposable
             throw new IspConfigApiException(IspConfigFailure.NotAnApiReply);
         }
 
-        return new IspConfigEnvelope(IspConfigFaultCodes.Classify(wire.Code, wire.Message), wire.Response);
+        return new IspConfigEnvelope(IspConfigFaultCodes.Classify(method, wire.Code, wire.Message), wire.Response);
     }
 }

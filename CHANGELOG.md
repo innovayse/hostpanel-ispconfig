@@ -12,8 +12,8 @@ All notable changes to this plugin are documented here. The format follows
   and drops the fault's own code, so the plugin placed none of them and every call that met one threw, among them the
   lookup of a user name that no login holds, which a create of a new account starts with. A fault is now placed by its
   fixed text in the ISPConfig source: the sentences of a refused function and of a refused sign in, the sentence of a
-  user name that no login holds, and a validation report whose lines are closed by `<br />`. Any other text still
-  throws.
+  user name that no login holds, and a validation report of exactly the shape the panel builds, each believed only
+  from the functions that raise it. Any other text still throws.
 - A repeated create is settled against the ISPConfig source. `client_add` for a user name that a login already holds is
   rejected with the validation report and writes nothing, also when the login belongs to no client, such as the panel's
   own administrator. The create is answered from the client a second lookup finds, or refused with `Other` when there

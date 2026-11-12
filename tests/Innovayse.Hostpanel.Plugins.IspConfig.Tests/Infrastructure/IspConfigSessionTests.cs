@@ -522,15 +522,19 @@ public sealed class IspConfigSessionTests
         Assert.Equal(expectedFilter, call.Body["primary_id"]?.ToJsonString());
     }
 
-    /// <summary>The domains of a client that is not there are no client, not an empty list.</summary>
+    /// <summary>
+    /// The domains of a client that is not there are told by a text the plugin does not place for that function, so
+    /// the call throws instead of answering an empty list.
+    /// </summary>
     [Fact]
-    public async Task ListDomains_MissingClient_IsAbsent()
+    public async Task ListDomains_MissingClient_Throws()
     {
         await using var session = await OpenAsync();
 
-        var domains = await session.ListDomainsAsync(999, CancellationToken.None);
+        var failure = await Assert.ThrowsAsync<IspConfigApiException>(
+            () => session.ListDomainsAsync(999, CancellationToken.None));
 
-        Assert.Equal(IspConfigOutcome.Absent, domains.Outcome);
+        Assert.Equal(IspConfigFailure.UnrecognisedFault, failure.Failure);
     }
 
     /// <summary>

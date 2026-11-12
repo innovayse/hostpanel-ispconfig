@@ -88,15 +88,18 @@ the ISPConfig 3.2 source:
 
 - `You do not have the permissions to access this function.`: the remote user may not call the function
   (`AccessDenied`).
-- `The login failed. Username or password wrong.` and `The login is not allowed from <address>` (the address follows):
-  the sign in is refused, which throws `IspConfigAccessRejectedException`.
-- `There is no user account for this user name.`, raised by `client_get_by_username`: no login of that name, so no
-  client.
-- A report of the panel's validation: every line of it is closed by `<br />`, so a text whose last line is closed that
-  way is a write the panel rejected (the refusal reasons above).
+- `The login failed. Username or password wrong.` and `The login is not allowed from <address>` (the address follows),
+  believed only from `login`: the sign in is refused, which throws `IspConfigAccessRejectedException`.
+- `There is no user account for this user name.`, believed only from `client_get_by_username`: no login of that name,
+  so no client.
+- A report of the panel's validation, believed only from `client_add`, `client_update` and `sites_web_domain_add`. The
+  panel builds it as lines of the form `<text><br />` plus a carriage return and a line feed, and the client add appends
+  `Duplicate username<br />` without them. Only a text of exactly that shape is a rejected write (the refusal reasons
+  above); the text is not trimmed, so white space, an empty line or markup inside a line makes it unknown.
 
 Every other text throws `IspConfigApiException` with `UnrecognisedFault`, and the host retries. The sentences are
-compared exactly and the text is never kept, logged or put in an exception, because it can echo what the caller sent.
+compared exactly (ordinal, no trimming; the only prefix is the address of the sign in sentence) and the text is never
+kept, logged or put in an exception, because it can echo what the caller sent.
 
 ### A repeated create
 
@@ -147,7 +150,8 @@ rest on a test server before the first release:
 - The texts of Faults above are those of the 3.2 source. A panel of another release, or a patched one, may word them
   differently, and its faults then throw instead of being answered. The text the create depends on is the one of a user
   name that no login holds: if it differed, the create of a new account would throw, so check it first. Likewise, a
-  validation report whose lines are not closed by `<br />` would throw instead of being refused.
+  validation report that does not have exactly the shape above would throw instead of being refused. The shape is
+  taken from the source; no list of the keys a `client_add` can report was available.
 - `client_get_by_username` answers the `sys_user` row of the login (it holds `client_id` and the login's own columns,
   and none of the client's `locked`, `template_master` or `default_webserver`), as the ISPConfig source shows
   (`remote.d/client.inc.php`). `client_get` answers the client record with those fields. For a user name the panel does

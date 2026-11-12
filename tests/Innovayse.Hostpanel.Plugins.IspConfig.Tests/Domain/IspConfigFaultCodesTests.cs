@@ -17,21 +17,25 @@ public sealed class IspConfigFaultCodesTests
     [InlineData("There is no user account for this user name.")]
     public void Classify_Ok_IsNone(string? message)
     {
-        Assert.Equal(IspConfigFault.None, IspConfigFaultCodes.Classify("ok", message));
+        Assert.Equal(IspConfigFault.None, IspConfigFaultCodes.Classify("client_get", "ok", message));
     }
 
     /// <summary>A fault of the called function is placed by its message.</summary>
+    /// <param name="method">The function that was called.</param>
     /// <param name="message">The message.</param>
     /// <param name="expected">The fault.</param>
     [Theory]
-    [InlineData("You do not have the permissions to access this function.", IspConfigFault.PermissionDenied)]
-    [InlineData("The login failed. Username or password wrong.", IspConfigFault.LoginFailed)]
-    [InlineData("There is no user account for this user name.", IspConfigFault.NotFound)]
-    [InlineData("username_error_unique<br />\r\nDuplicate username<br />", IspConfigFault.Invalid)]
-    [InlineData("Failed for acme01 on isp.example.test", IspConfigFault.Unrecognised)]
-    public void Classify_RemoteFault_IsPlacedByTheMessage(string message, IspConfigFault expected)
+    [InlineData(
+        "client_get",
+        "You do not have the permissions to access this function.",
+        IspConfigFault.PermissionDenied)]
+    [InlineData("login", "The login failed. Username or password wrong.", IspConfigFault.LoginFailed)]
+    [InlineData("client_get_by_username", "There is no user account for this user name.", IspConfigFault.NotFound)]
+    [InlineData("client_add", "username_error_unique<br />\r\nDuplicate username<br />", IspConfigFault.Invalid)]
+    [InlineData("client_get", "Failed for acme01 on isp.example.test", IspConfigFault.Unrecognised)]
+    public void Classify_RemoteFault_IsPlacedByTheMessage(string method, string message, IspConfigFault expected)
     {
-        Assert.Equal(expected, IspConfigFaultCodes.Classify("remote_fault", message));
+        Assert.Equal(expected, IspConfigFaultCodes.Classify(method, "remote_fault", message));
     }
 
     /// <summary>
@@ -49,7 +53,9 @@ public sealed class IspConfigFaultCodesTests
     {
         const string known = "There is no user account for this user name.";
 
-        Assert.Equal(IspConfigFault.Unrecognised, IspConfigFaultCodes.Classify(code, known));
+        var fault = IspConfigFaultCodes.Classify("client_get_by_username", code, known);
+
+        Assert.Equal(IspConfigFault.Unrecognised, fault);
     }
 
     /// <summary>
@@ -65,6 +71,6 @@ public sealed class IspConfigFaultCodesTests
     [InlineData("ok acme01")]
     public void Classify_UnknownCode_IsUnrecognised(string? code)
     {
-        Assert.Equal(IspConfigFault.Unrecognised, IspConfigFaultCodes.Classify(code, string.Empty));
+        Assert.Equal(IspConfigFault.Unrecognised, IspConfigFaultCodes.Classify("client_get", code, string.Empty));
     }
 }

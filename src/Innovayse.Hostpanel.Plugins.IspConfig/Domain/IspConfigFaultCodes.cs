@@ -17,6 +17,9 @@ public static class IspConfigFaultCodes
     public const string RemoteFault = "remote_fault";
 
     /// <summary>Reads an answer's code and message.</summary>
+    /// <param name="method">
+    /// The remote function that was called; some texts are only believed from some functions.
+    /// </param>
     /// <param name="code">The <c>code</c> member of the answer, or <see langword="null"/> when it had none.</param>
     /// <param name="message">
     /// The <c>message</c> member of the answer, or <see langword="null"/> when it had none.
@@ -25,12 +28,12 @@ public static class IspConfigFaultCodes
     /// The fault the answer stands for; <see cref="IspConfigFault.Unrecognised"/> for a missing or unknown code, and
     /// for a fault whose message is not known.
     /// </returns>
-    public static IspConfigFault Classify(string? code, string? message)
+    public static IspConfigFault Classify(string method, string? code, string? message)
     {
         return code switch
         {
             Ok => IspConfigFault.None,
-            RemoteFault => IspConfigFaultMessages.Classify(message),
+            RemoteFault => IspConfigFaultMessages.Classify(method, message),
             _ => IspConfigFault.Unrecognised,
         };
     }
