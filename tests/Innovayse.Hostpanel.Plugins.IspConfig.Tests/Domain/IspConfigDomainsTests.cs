@@ -16,7 +16,10 @@ public sealed class IspConfigDomainsTests
         Assert.True(IspConfigDomains.IsValid(domain));
     }
 
-    /// <summary>Names that are missing, have no dot, an empty or hyphen edged label, a space, non ASCII text or a control character are refused.</summary>
+    /// <summary>
+    /// Names that are missing, have no dot, an empty or hyphen edged label, a space, non ASCII text or a control
+    /// character are refused.
+    /// </summary>
     /// <param name="domain">The name.</param>
     [Theory]
     [InlineData(null)]

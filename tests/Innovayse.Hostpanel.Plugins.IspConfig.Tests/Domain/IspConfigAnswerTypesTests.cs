@@ -4,7 +4,9 @@ using Innovayse.Hostpanel.Plugins.IspConfig.Domain.Enums;
 
 namespace Innovayse.Hostpanel.Plugins.IspConfig.Tests.Domain;
 
-/// <summary>The three answer types: a success always carries its value and a refusal always carries its reason.</summary>
+/// <summary>
+/// The three answer types: a success always carries its value and a refusal always carries its reason.
+/// </summary>
 public sealed class IspConfigAnswerTypesTests
 {
     /// <summary>An accepted reply carries its value, even a zero, and no refusal.</summary>
@@ -63,7 +65,9 @@ public sealed class IspConfigAnswerTypesTests
         Assert.Equal(PanelRefusalReason.Other, reason);
     }
 
-    /// <summary>A command result reports exactly the outcome it was built for, and only a refusal carries a reason.</summary>
+    /// <summary>
+    /// A command result reports exactly the outcome it was built for, and only a refusal carries a reason.
+    /// </summary>
     [Fact]
     public void CommandResult_ReportsItsOutcome()
     {
@@ -82,7 +86,9 @@ public sealed class IspConfigAnswerTypesTests
     [Fact]
     public void NewClient_ToString_MasksThePassword()
     {
-        var text = new IspConfigNewClient("acme01", "Sample-pass-9154", "Sample Client", "owner@example.test", 1).ToString();
+        var client = new IspConfigNewClient("acme01", "Sample-pass-9154", "Sample Client", "owner@example.test", 1);
+
+        var text = client.ToString();
 
         Assert.DoesNotContain("Sample-pass-9154", text, StringComparison.Ordinal);
         Assert.Contains("acme01", text, StringComparison.Ordinal);

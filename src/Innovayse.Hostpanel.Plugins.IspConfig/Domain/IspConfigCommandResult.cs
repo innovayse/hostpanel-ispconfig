@@ -4,8 +4,9 @@ using Innovayse.Hostpanel.Plugins.IspConfig.Domain.Enums;
 namespace Innovayse.Hostpanel.Plugins.IspConfig.Domain;
 
 /// <summary>
-/// How ISPConfig answered a write that returns nothing the plugin needs: it did it, the client is not there, or the panel
-/// refused for a reason. Built only through <see cref="Accept"/>, <see cref="Missing"/> and <see cref="Refuse"/>.
+/// How ISPConfig answered a write that returns nothing the plugin needs: it did it, the client is not there, or the
+/// panel refused for a reason. Built only through <see cref="Accept"/>, <see cref="Missing"/> and
+/// <see cref="Refuse"/>.
 /// </summary>
 public sealed class IspConfigCommandResult
 {

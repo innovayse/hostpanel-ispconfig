@@ -1,6 +1,9 @@
 namespace Innovayse.Hostpanel.Plugins.IspConfig.Infrastructure.Configuration;
 
-/// <summary>The names of the ISPConfig remote API functions the plugin calls. Each is the query string of the address <c>/remote/json.php</c>.</summary>
+/// <summary>
+/// The names of the ISPConfig remote API functions the plugin calls. Each is the query string of the address
+/// <c>/remote/json.php</c>.
+/// </summary>
 public static class IspConfigMethods
 {
     /// <summary>Signs a remote user in and answers the session id.</summary>

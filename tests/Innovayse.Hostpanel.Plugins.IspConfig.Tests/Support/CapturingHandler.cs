@@ -3,7 +3,10 @@ using System.Text;
 
 namespace Innovayse.Hostpanel.Plugins.IspConfig.Tests.Support;
 
-/// <summary>A handler that keeps the method, the address and the body text of the last request and answers with a fixed envelope.</summary>
+/// <summary>
+/// A handler that keeps the method, the address and the body text of the last request and answers with a fixed
+/// envelope, as a response that names the request it answers.
+/// </summary>
 internal sealed class CapturingHandler : HttpMessageHandler
 {
     /// <summary>The body every request is answered with.</summary>
@@ -25,12 +28,18 @@ internal sealed class CapturingHandler : HttpMessageHandler
     /// <param name="request">The request.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The fixed answer.</returns>
-    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    protected override async Task<HttpResponseMessage> SendAsync(
+        HttpRequestMessage request,
+        CancellationToken cancellationToken)
     {
         Requests++;
         Method = request.Method;
         Uri = request.RequestUri;
         Body = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
-        return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Answer, Encoding.UTF8, "application/json") };
+        return new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(Answer, Encoding.UTF8, "application/json"),
+            RequestMessage = request,
+        };
     }
 }

@@ -4,7 +4,10 @@ using Innovayse.Hostpanel.Plugins.IspConfig.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.IspConfig.Tests.Application;
 
-/// <summary>Single sign on and usage: ISPConfig's remote API offers no sign in link and no usage reading the plugin relies on, so both answer not supported and neither touches the panel.</summary>
+/// <summary>
+/// Single sign on and usage: ISPConfig's remote API offers no sign in link and no usage reading the plugin relies on,
+/// so both answer not supported and neither touches the panel.
+/// </summary>
 public sealed class IspConfigNotSupportedTests
 {
     /// <summary>Gets the harness the test runs on.</summary>
@@ -47,8 +50,11 @@ public sealed class IspConfigNotSupportedTests
         using var source = new CancellationTokenSource();
         await source.CancelAsync();
 
+        var sso = new PanelSsoContext(ProviderHarness.Server(), ProviderHarness.Service("acme01"), null);
+
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => Harness.Provider.CreateSsoLinkAsync(new PanelSsoContext(ProviderHarness.Server(), ProviderHarness.Service("acme01"), null), source.Token));
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Harness.Provider.GetUsageAsync(ProviderHarness.Account("acme01"), source.Token));
+            () => Harness.Provider.CreateSsoLinkAsync(sso, source.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => Harness.Provider.GetUsageAsync(ProviderHarness.Account("acme01"), source.Token));
     }
 }

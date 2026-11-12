@@ -5,21 +5,39 @@ using Innovayse.Hostpanel.Plugins.IspConfig.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.IspConfig.Tests.Application;
 
-/// <summary>Listing accounts for reconciliation: pages of clients in number order, an account that vanished is skipped, and refusals are answered.</summary>
+/// <summary>
+/// Listing accounts for reconciliation: pages of clients in number order, an account that vanished is skipped, and
+/// refusals are answered.
+/// </summary>
 public sealed class IspConfigListAccountsTests
 {
+    /// <summary>The address of the login page every listed account carries.</summary>
+    private const string LoginPage = "https://isp.example.test:8080/";
+
     /// <summary>Gets the harness the test runs on.</summary>
     private ProviderHarness Harness { get; } = new();
+
+    /// <summary>Adds clients named <c>user000</c>, <c>user001</c> and so on to the panel.</summary>
+    /// <param name="count">How many clients to add.</param>
+    /// <returns>The clients, in the order they were added.</returns>
+    private List<FakeClient> AddClients(int count)
+    {
+        return Enumerable.Range(0, count).Select(index => Harness.Panel.AddClient($"user{index:000}")).ToList();
+    }
 
     /// <summary>Lists one page.</summary>
     /// <param name="cursor">The cursor of the page, or <see langword="null"/> for the first.</param>
     /// <returns>The page.</returns>
     private Task<PanelAccountListResult> ListAsync(string? cursor = null)
     {
-        return Harness.Provider.ListAccountsAsync(new PanelListAccountsContext(ProviderHarness.Server(), cursor), CancellationToken.None);
+        var context = new PanelListAccountsContext(ProviderHarness.Server(), cursor);
+        return Harness.Provider.ListAccountsAsync(context, CancellationToken.None);
     }
 
-    /// <summary>An account is listed with its user name, status, package name and the login page, and without a domain, which the listing does not read.</summary>
+    /// <summary>
+    /// An account is listed with its user name, status, package name and the login page, and without a domain, which
+    /// the listing does not read.
+    /// </summary>
     [Fact]
     public async Task List_ReportsStatusPackageAndLoginPage()
     {
@@ -33,8 +51,8 @@ public sealed class IspConfigListAccountsTests
         Assert.Equal(
             new[]
             {
-                new PanelAccount("active01", null, PanelAccountStatus.Active, "starter", "https://isp.example.test:8080/"),
-                new PanelAccount("locked01", null, PanelAccountStatus.Suspended, "business", "https://isp.example.test:8080/"),
+                new PanelAccount("active01", null, PanelAccountStatus.Active, "starter", LoginPage),
+                new PanelAccount("locked01", null, PanelAccountStatus.Suspended, "business", LoginPage),
             },
             page.Accounts.ToArray());
         Assert.Equal(0, Harness.Panel.OpenSessions);
@@ -66,7 +84,7 @@ public sealed class IspConfigListAccountsTests
     [Fact]
     public async Task List_Pages_AreFiftyAccountsEachWithACursor()
     {
-        var first = Enumerable.Range(0, IspConfigProvisioningProvider.AccountsPerPage + 1).Select(index => Harness.Panel.AddClient($"user{index:000}")).ToList();
+        var first = AddClients(IspConfigProvisioningProvider.AccountsPerPage + 1);
 
         var page = await ListAsync();
         var rest = await ListAsync(page.NextCursor);
@@ -77,11 +95,13 @@ public sealed class IspConfigListAccountsTests
         Assert.Null(rest.NextCursor);
     }
 
-    /// <summary>The cursor is a client number, so clients created or removed between two pages neither repeat nor hide one.</summary>
+    /// <summary>
+    /// The cursor is a client number, so clients created or removed between two pages neither repeat nor hide one.
+    /// </summary>
     [Fact]
     public async Task List_AccountsChangingBetweenPages_AreNeitherRepeatedNorSkipped()
     {
-        var clients = Enumerable.Range(0, IspConfigProvisioningProvider.AccountsPerPage + 5).Select(index => Harness.Panel.AddClient($"user{index:000}")).ToList();
+        var clients = AddClients(IspConfigProvisioningProvider.AccountsPerPage + 5);
         var first = await ListAsync();
         Harness.Panel.Clients.Remove(clients[0]);
         Harness.Panel.AddClient("newcomer01");
@@ -94,7 +114,9 @@ public sealed class IspConfigListAccountsTests
         Assert.Equal(IspConfigProvisioningProvider.AccountsPerPage + 5 + 1, names.Count);
     }
 
-    /// <summary>An account that vanishes between the listing and its read is left out, and the page still answers.</summary>
+    /// <summary>
+    /// An account that vanishes between the listing and its read is left out, and the page still answers.
+    /// </summary>
     [Fact]
     public async Task List_AccountVanishedMeanwhile_IsSkipped()
     {
@@ -114,7 +136,8 @@ public sealed class IspConfigListAccountsTests
         var page = await ListAsync();
 
         Assert.Equal(PanelOperationOutcome.Succeeded, page.Outcome);
-        Assert.Equal(new[] { "first01", "third01" }, page.Accounts.Select(account => account.ProvisioningRef).ToArray());
+        var names = page.Accounts.Select(account => account.ProvisioningRef).ToArray();
+        Assert.Equal(new[] { "first01", "third01" }, names);
     }
 
     /// <summary>A remote user that may not list clients or templates is refused for access.</summary>

@@ -4,17 +4,20 @@ using Innovayse.Hostpanel.Plugins.IspConfig.Domain.Exceptions;
 namespace Innovayse.Hostpanel.Plugins.IspConfig.Application.Interfaces;
 
 /// <summary>
-/// The calls the plugin makes to one ISPConfig server inside one signed in session, in the plugin's own terms. A clear and
-/// final refusal of the panel comes back as a refused result; a failure that leaves the outcome unknown (the panel could not
-/// be reached, answered something that is not its remote API, or answered a code the plugin does not know) is an
-/// <see cref="IspConfigApiException"/>. Disposing the session signs out; the sign out never throws.
+/// The calls the plugin makes to one ISPConfig server inside one signed in session, in the plugin's own terms. A clear
+/// and final refusal of the panel comes back as a refused result; a failure that leaves the outcome unknown (the panel
+/// could not be reached, answered something that is not its remote API, or answered a code the plugin does not know) is
+/// an <see cref="IspConfigApiException"/>. Disposing the session signs out; the sign out never throws.
 /// </summary>
 public interface IIspConfigSession : IAsyncDisposable
 {
     /// <summary>Gets the address of the panel's login page: a plain address that carries no session or token.</summary>
     string ControlPanelUrl { get; }
 
-    /// <summary>Reads the client of a user name.</summary>
+    /// <summary>
+    /// Reads the client of a user name: the panel names the client for the login, and the client record itself is then
+    /// read by its number, so the state is the client's own and not the login's.
+    /// </summary>
     /// <param name="username">The client's user name.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The client, no such client, or a refusal.</returns>

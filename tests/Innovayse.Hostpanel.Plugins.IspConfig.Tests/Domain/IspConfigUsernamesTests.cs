@@ -24,7 +24,10 @@ public sealed class IspConfigUsernamesTests
         Assert.False(IspConfigUsernames.IsValid(new string('a', IspConfigUsernames.MaxLength + 1)));
     }
 
-    /// <summary>Missing, empty and malformed names are refused, including white space, quotes, non ASCII text and control characters.</summary>
+    /// <summary>
+    /// Missing, empty and malformed names are refused, including white space, quotes, non ASCII text and control
+    /// characters.
+    /// </summary>
     /// <param name="username">The name.</param>
     [Theory]
     [InlineData(null)]

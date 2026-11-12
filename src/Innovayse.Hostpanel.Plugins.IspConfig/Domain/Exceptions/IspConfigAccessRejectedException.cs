@@ -3,10 +3,10 @@ using System.Net;
 namespace Innovayse.Hostpanel.Plugins.IspConfig.Domain.Exceptions;
 
 /// <summary>
-/// The panel does not accept the remote user and password the host saved for the server: the sign in was refused, or the
-/// server answered HTTP 401 or 403. That is a wrong server setting, not an outcome for one account, so it is raised for
-/// every operation; the connection test reports it as a failed authentication. The message never holds the user or the
-/// password.
+/// The panel does not accept the remote user and password the host saved for the server: the sign in was refused, or
+/// the server answered HTTP 401 or 403. That is a wrong server setting, not an outcome for one account, so it is
+/// raised for every operation; the connection test reports it as a failed authentication. The message never holds the
+/// user or the password.
 /// </summary>
 public sealed class IspConfigAccessRejectedException : Exception
 {

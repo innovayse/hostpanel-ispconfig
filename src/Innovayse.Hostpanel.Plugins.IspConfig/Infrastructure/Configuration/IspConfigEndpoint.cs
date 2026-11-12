@@ -5,9 +5,9 @@ using Innovayse.Hostpanel.Plugins.IspConfig.Domain;
 namespace Innovayse.Hostpanel.Plugins.IspConfig.Infrastructure.Configuration;
 
 /// <summary>
-/// Where one ISPConfig server answers and the remote user the plugin signs in as. The user name is an ISPConfig remote user
-/// and the secret is that user's password, which the host keeps in the server's API token. The secret never appears in
-/// <see cref="ToString"/>.
+/// Where one ISPConfig server answers and the remote user the plugin signs in as. The user name is an ISPConfig remote
+/// user and the secret is that user's password, which the host keeps in the server's API token. The secret never
+/// appears in <see cref="ToString"/>.
 /// </summary>
 public sealed class IspConfigEndpoint
 {
@@ -34,19 +34,29 @@ public sealed class IspConfigEndpoint
         _secret = secret;
     }
 
-    /// <summary>Gets the address of the panel, ending at its root; it is also the address of the panel's login page.</summary>
+    /// <summary>
+    /// Gets the address of the panel, ending at its root; it is also the address of the panel's login page.
+    /// </summary>
     public Uri BaseAddress { get; }
 
     /// <summary>Gets the remote user the plugin signs in as.</summary>
     public string Username { get; }
 
     /// <summary>Builds the endpoint of a server the host saved.</summary>
-    /// <param name="server">The server: host name, optional port, the HTTPS setting, the remote user in the user name and its password in the API token.</param>
-    /// <returns>The endpoint, or <see langword="null"/> when the host name, the port, the user or the password cannot be used: missing, blank, or holding a character that cannot be sent.</returns>
+    /// <param name="server">
+    /// The server: host name, optional port, the HTTPS setting, the remote user in the user name and its password in
+    /// the API token.
+    /// </param>
+    /// <returns>
+    /// The endpoint, or <see langword="null"/> when the host name, the port, the user or the password cannot be used:
+    /// missing, blank, or holding a character that cannot be sent.
+    /// </returns>
     public static IspConfigEndpoint? TryCreate(PanelServerConnection server)
     {
         var blank = string.IsNullOrWhiteSpace(server.Username) || string.IsNullOrWhiteSpace(server.ApiToken);
-        if (blank || !IspConfigInputRules.IsSendable(server.Username) || !IspConfigInputRules.IsSendable(server.ApiToken))
+        var unsendable = !IspConfigInputRules.IsSendable(server.Username)
+            || !IspConfigInputRules.IsSendable(server.ApiToken);
+        if (blank || unsendable)
         {
             return null;
         }
@@ -63,7 +73,8 @@ public sealed class IspConfigEndpoint
         }
 
         var scheme = server.UseSsl ? SecureScheme : PlainScheme;
-        return new IspConfigEndpoint(new UriBuilder(scheme, server.Hostname, port).Uri, server.Username, server.ApiToken);
+        var baseAddress = new UriBuilder(scheme, server.Hostname, port).Uri;
+        return new IspConfigEndpoint(baseAddress, server.Username, server.ApiToken);
     }
 
     /// <summary>Builds the address of one remote function.</summary>
@@ -85,7 +96,9 @@ public sealed class IspConfigEndpoint
         };
     }
 
-    /// <summary>Describes the endpoint without its secret, so a log line or a failed assertion cannot leak it.</summary>
+    /// <summary>
+    /// Describes the endpoint without its secret, so a log line or a failed assertion cannot leak it.
+    /// </summary>
     /// <returns>The description.</returns>
     public override string ToString()
     {

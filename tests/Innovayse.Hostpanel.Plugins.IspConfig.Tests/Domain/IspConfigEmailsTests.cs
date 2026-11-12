@@ -15,7 +15,10 @@ public sealed class IspConfigEmailsTests
         Assert.True(IspConfigEmails.IsValid(email));
     }
 
-    /// <summary>Missing addresses, addresses without or with several at signs, with white space, a bad domain or a control character are refused.</summary>
+    /// <summary>
+    /// Missing addresses, addresses without or with several at signs, with white space, a bad domain or a control
+    /// character are refused.
+    /// </summary>
     /// <param name="email">The address.</param>
     [Theory]
     [InlineData(null)]
@@ -37,8 +40,12 @@ public sealed class IspConfigEmailsTests
     [Fact]
     public void IsValid_LengthLimits_AreExact()
     {
-        Assert.True(IspConfigEmails.IsValid(new string('a', IspConfigEmails.MaxLocalPartLength) + "@example.test"));
-        Assert.False(IspConfigEmails.IsValid(new string('a', IspConfigEmails.MaxLocalPartLength + 1) + "@example.test"));
-        Assert.False(IspConfigEmails.IsValid("a@" + string.Join('.', Enumerable.Repeat(new string('b', 60), 5)) + ".test"));
+        var atLimit = new string('a', IspConfigEmails.MaxLocalPartLength);
+        var overLimit = new string('a', IspConfigEmails.MaxLocalPartLength + 1);
+        var longDomain = string.Join('.', Enumerable.Repeat(new string('b', 60), 5));
+
+        Assert.True(IspConfigEmails.IsValid(atLimit + "@example.test"));
+        Assert.False(IspConfigEmails.IsValid(overLimit + "@example.test"));
+        Assert.False(IspConfigEmails.IsValid("a@" + longDomain + ".test"));
     }
 }

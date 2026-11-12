@@ -1,12 +1,13 @@
 using Hostpanel.Sdk.Plugins.Provisioning;
 using Innovayse.Hostpanel.Plugins.IspConfig.Application;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Innovayse.Hostpanel.Plugins.IspConfig.Tests.Support;
 
 /// <summary>
-/// The provider wired the way the host wires it, with the real classes and only the outside faked: a fake panel behind a
-/// fake transport and a recording logger. It also builds the contexts the tests send.
+/// The provider wired the way the host wires it, with the real classes and only the outside faked: a fake panel behind
+/// a fake transport, a clock the test moves and a recording logger. It also builds the contexts the tests send.
 /// </summary>
 internal sealed class ProviderHarness
 {
@@ -19,13 +20,16 @@ internal sealed class ProviderHarness
     /// <summary>The host name of the sample server; synthetic.</summary>
     public const string Hostname = "isp.example.test";
 
-    /// <summary>Initializes the harness with an empty panel that offers the packages <c>starter</c> and <c>business</c>.</summary>
+    /// <summary>
+    /// Initializes the harness with an empty panel that offers the packages <c>starter</c> and <c>business</c>.
+    /// </summary>
     public ProviderHarness()
     {
         Panel = new FakeIspConfigPanel();
         Transport = new FakePanelTransport(Panel);
+        Clock = new FakeTimeProvider();
         Log = new RecordingLogger<IspConfigProvisioningProvider>();
-        Provider = new IspConfigProvisioningProvider(new ConfigurationBuilder().Build(), Log, Transport);
+        Provider = new IspConfigProvisioningProvider(new ConfigurationBuilder().Build(), Log, Transport, Clock);
     }
 
     /// <summary>Gets the fake panel.</summary>
@@ -34,6 +38,9 @@ internal sealed class ProviderHarness
     /// <summary>Gets the fake transport.</summary>
     public FakePanelTransport Transport { get; }
 
+    /// <summary>Gets the clock the provider's deadlines run on; a test moves it to make a deadline pass.</summary>
+    public FakeTimeProvider Clock { get; }
+
     /// <summary>Gets the logger the provider writes to.</summary>
     public RecordingLogger<IspConfigProvisioningProvider> Log { get; }
 
@@ -41,10 +48,16 @@ internal sealed class ProviderHarness
     public IspConfigProvisioningProvider Provider { get; }
 
     /// <summary>Builds the saved server of the fake panel, reached over HTTPS on the default port.</summary>
-    /// <param name="secret">The remote user's password to use; the fake accepts <see cref="FakeIspConfigPanel.RemoteSecret"/>.</param>
-    /// <param name="username">The remote user to use; the fake accepts <see cref="FakeIspConfigPanel.RemoteUser"/>.</param>
+    /// <param name="secret">
+    /// The remote user's password to use; the fake accepts <see cref="FakeIspConfigPanel.RemoteSecret"/>.
+    /// </param>
+    /// <param name="username">
+    /// The remote user to use; the fake accepts <see cref="FakeIspConfigPanel.RemoteUser"/>.
+    /// </param>
     /// <returns>The server.</returns>
-    public static PanelServerConnection Server(string? secret = FakeIspConfigPanel.RemoteSecret, string? username = FakeIspConfigPanel.RemoteUser)
+    public static PanelServerConnection Server(
+        string? secret = FakeIspConfigPanel.RemoteSecret,
+        string? username = FakeIspConfigPanel.RemoteUser)
     {
         return new PanelServerConnection(7, "server-one", Hostname, "192.0.2.10", null, true, username, null, secret);
     }

@@ -4,7 +4,10 @@ using Innovayse.Hostpanel.Plugins.IspConfig.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.IspConfig.Tests.Application;
 
-/// <summary>The promises of <see cref="IProvisioningPanelPlugin"/> that the compiler cannot see, checked with the SDK's own <see cref="ProvisioningContract"/> against the fake panel.</summary>
+/// <summary>
+/// The promises of <see cref="IProvisioningPanelPlugin"/> that the compiler cannot see, checked with the SDK's own
+/// <see cref="ProvisioningContract"/> against the fake panel.
+/// </summary>
 public sealed class IspConfigContractTests
 {
     /// <summary>Gets the harness the test runs on.</summary>
@@ -14,7 +17,11 @@ public sealed class IspConfigContractTests
     [Fact]
     public async Task Create_Repeated_CreatesOnceAndKeepsTheReference()
     {
-        var first = await ProvisioningContract.AssertCreateIsIdempotentAsync(Harness.Provider, ProviderHarness.Create(), 3, CancellationToken.None);
+        var first = await ProvisioningContract.AssertCreateIsIdempotentAsync(
+            Harness.Provider,
+            ProviderHarness.Create(),
+            3,
+            CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, first.Outcome);
         Assert.Equal("acme01", first.ProvisioningRef);
@@ -44,7 +51,11 @@ public sealed class IspConfigContractTests
     {
         Harness.Panel.AddClient("acme01", locked: true);
 
-        var first = await ProvisioningContract.AssertUnsuspendIsIdempotentAsync(Harness.Provider, ProviderHarness.Account("acme01"), 3, CancellationToken.None);
+        var first = await ProvisioningContract.AssertUnsuspendIsIdempotentAsync(
+            Harness.Provider,
+            ProviderHarness.Account("acme01"),
+            3,
+            CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, first.Outcome);
         Assert.False(Harness.Panel.Find("acme01")?.Locked);
@@ -76,7 +87,10 @@ public sealed class IspConfigContractTests
 
         var first = await ProvisioningContract.AssertChangePackageIsIdempotentAsync(
             Harness.Provider,
-            new PanelChangePackageContext(ProviderHarness.Server(), ProviderHarness.Service("acme01"), new PanelPackage("business")),
+            new PanelChangePackageContext(
+                ProviderHarness.Server(),
+                ProviderHarness.Service("acme01"),
+                new PanelPackage("business")),
             3,
             CancellationToken.None);
 
@@ -93,7 +107,10 @@ public sealed class IspConfigContractTests
 
         var first = await ProvisioningContract.AssertChangePasswordIsIdempotentAsync(
             Harness.Provider,
-            new PanelChangePasswordContext(ProviderHarness.Server(), ProviderHarness.Service("acme01"), ProviderHarness.NewPassword),
+            new PanelChangePasswordContext(
+                ProviderHarness.Server(),
+                ProviderHarness.Service("acme01"),
+                ProviderHarness.NewPassword),
             3,
             CancellationToken.None);
 
@@ -101,7 +118,10 @@ public sealed class IspConfigContractTests
         Assert.Equal(ProviderHarness.NewPassword, Harness.Panel.Find("acme01")?.Password);
     }
 
-    /// <summary>An account the panel does not hold is a missing account everywhere, an already terminated one for terminate, and not supported for single sign on and usage.</summary>
+    /// <summary>
+    /// An account the panel does not hold is a missing account everywhere, an already terminated one for terminate,
+    /// and not supported for single sign on and usage.
+    /// </summary>
     [Fact]
     public async Task UnknownAccount_IsNotFoundWithoutThrowing()
     {
@@ -135,7 +155,11 @@ public sealed class IspConfigContractTests
             Harness.Panel.AddClient($"user{index:000}");
         }
 
-        var accounts = await ProvisioningContract.AssertListAccountsIsCompleteAsync(Harness.Provider, ProviderHarness.Server(), 5, CancellationToken.None);
+        var accounts = await ProvisioningContract.AssertListAccountsIsCompleteAsync(
+            Harness.Provider,
+            ProviderHarness.Server(),
+            5,
+            CancellationToken.None);
 
         Assert.Equal(120, accounts.Count);
         Assert.Equal(3, Harness.Panel.Count("client_get_all"));

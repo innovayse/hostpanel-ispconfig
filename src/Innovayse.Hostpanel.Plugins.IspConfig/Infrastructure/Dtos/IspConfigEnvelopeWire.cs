@@ -10,7 +10,9 @@ internal sealed record IspConfigEnvelopeWire
     [JsonPropertyName("code")]
     public string? Code { get; init; }
 
-    /// <summary>Gets the value the call returned; it is not defined when the answer has no <c>response</c> member.</summary>
+    /// <summary>
+    /// Gets the value the call returned; it is not defined when the answer has no <c>response</c> member.
+    /// </summary>
     [JsonPropertyName("response")]
     public JsonElement Response { get; init; }
 }

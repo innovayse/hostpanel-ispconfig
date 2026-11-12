@@ -2,7 +2,10 @@ using System.Net;
 
 namespace Innovayse.Hostpanel.Plugins.IspConfig.Tests.Support;
 
-/// <summary>Response content that does not announce its length, the way a chunked answer does, so a reader must count the bytes itself.</summary>
+/// <summary>
+/// Response content that does not announce its length, the way a chunked answer does, so a reader must count the bytes
+/// itself.
+/// </summary>
 internal sealed class UnannouncedContent : HttpContent
 {
     /// <summary>The bytes the content writes.</summary>

@@ -4,9 +4,9 @@ using Hostpanel.Sdk.Plugins.Enums;
 namespace Innovayse.Hostpanel.Plugins.IspConfig.Domain;
 
 /// <summary>
-/// The answer of an ISPConfig call that returns data and cannot miss a client: the data, or the reason the panel refused.
-/// Built only through <see cref="Accept"/> and <see cref="Refuse"/>, so a success always carries its value and a refusal
-/// always carries its reason.
+/// The answer of an ISPConfig call that returns data and cannot miss a client: the data, or the reason the panel
+/// refused. Built only through <see cref="Accept"/> and <see cref="Refuse"/>, so a success always carries its value and
+/// a refusal always carries its reason.
 /// </summary>
 /// <typeparam name="T">The kind of data the call returns.</typeparam>
 public sealed class IspConfigReply<T>
@@ -51,7 +51,10 @@ public sealed class IspConfigReply<T>
     /// <summary>Reads the reply.</summary>
     /// <param name="value">The data, set when the call returned data.</param>
     /// <param name="refusal">The reason, set when the call was refused.</param>
-    /// <returns><see langword="true"/> when the call returned data; <see langword="false"/> when it was refused, whose reason is <paramref name="refusal"/>.</returns>
+    /// <returns>
+    /// <see langword="true"/> when the call returned data; <see langword="false"/> when it was refused, whose reason is
+    /// <paramref name="refusal"/>.
+    /// </returns>
     public bool TryGet([MaybeNullWhen(false)] out T value, out PanelRefusalReason refusal)
     {
         refusal = _reason;

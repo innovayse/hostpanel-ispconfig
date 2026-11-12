@@ -8,7 +8,12 @@ namespace Innovayse.Hostpanel.Plugins.IspConfig.Domain;
 /// <param name="ContactName">The name of the contact person of the client.</param>
 /// <param name="Email">The contact address of the client; already checked by <see cref="IspConfigEmails"/>.</param>
 /// <param name="PackageId">The number of the main client template the client starts on.</param>
-public sealed record IspConfigNewClient(string Username, string Password, string ContactName, string Email, int PackageId)
+public sealed record IspConfigNewClient(
+    string Username,
+    string Password,
+    string ContactName,
+    string Email,
+    int PackageId)
 {
     /// <summary>The text printed in place of the password.</summary>
     private const string Mask = "***";

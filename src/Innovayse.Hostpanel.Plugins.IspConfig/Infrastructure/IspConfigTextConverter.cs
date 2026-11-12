@@ -5,8 +5,8 @@ using System.Text.Json.Serialization;
 namespace Innovayse.Hostpanel.Plugins.IspConfig.Infrastructure;
 
 /// <summary>
-/// Reads a member of an ISPConfig record as text whatever JSON type the panel used. The panel prints database values, so a
-/// number arrives as a string in one release and as a number in another; the plugin reads both the same way.
+/// Reads a member of an ISPConfig record as text whatever JSON type the panel used. The panel prints database values,
+/// so a number arrives as a string in one release and as a number in another; the plugin reads both the same way.
 /// </summary>
 internal sealed class IspConfigTextConverter : JsonConverter<string>
 {

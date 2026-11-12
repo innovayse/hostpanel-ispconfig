@@ -1,9 +1,9 @@
 namespace Innovayse.Hostpanel.Plugins.IspConfig.Infrastructure.Configuration;
 
 /// <summary>
-/// The names of the arguments, the record fields and the fixed values of the ISPConfig remote API. The panel's JSON server
-/// hands the members of a request to the PHP function by position, so the order in which a call writes its arguments is the
-/// order of the function's signature, and the names here are those of its parameters.
+/// The names of the arguments, the record fields and the fixed values of the ISPConfig remote API. The panel's JSON
+/// server hands the members of a request to the PHP function by position, so the order in which a call writes its
+/// arguments is the order of the function's signature, and the names here are those of its parameters.
 /// </summary>
 public static class IspConfigFields
 {
@@ -124,7 +124,9 @@ public static class IspConfigFields
     /// <summary>The value that switches a flag off.</summary>
     public const string No = "n";
 
-    /// <summary>The <see cref="TemplateType"/> of a main client template, which is what the host calls a package.</summary>
+    /// <summary>
+    /// The <see cref="TemplateType"/> of a main client template, which is what the host calls a package.
+    /// </summary>
     public const string MainTemplate = "m";
 
     /// <summary>The <see cref="Type"/> of a primary web site.</summary>

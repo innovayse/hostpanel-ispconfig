@@ -19,7 +19,8 @@ public static class IspConfigEmails
     /// <returns>
     /// <see langword="true"/> when the address is at most <see cref="MaxLength"/> characters, can be sent
     /// (<see cref="IspConfigInputRules.IsSendable"/>), has exactly one at sign, a local part of 1 to
-    /// <see cref="MaxLocalPartLength"/> characters without white space, and a domain that <see cref="IspConfigDomains.IsValid"/> accepts.
+    /// <see cref="MaxLocalPartLength"/> characters without white space, and a domain that
+    /// <see cref="IspConfigDomains.IsValid"/> accepts.
     /// </returns>
     public static bool IsValid([NotNullWhen(true)] string? email)
     {

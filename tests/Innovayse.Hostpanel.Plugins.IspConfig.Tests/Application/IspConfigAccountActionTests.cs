@@ -4,7 +4,10 @@ using Innovayse.Hostpanel.Plugins.IspConfig.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.IspConfig.Tests.Application;
 
-/// <summary>Suspend, unsuspend, terminate, change package and change password: the state is read first, a refusal is re-read, and an account that is gone is told apart from one that is refused.</summary>
+/// <summary>
+/// Suspend, unsuspend, terminate, change package and change password: the state is read first, from the client's own
+/// record, a refusal is re-read, and an account that is gone is told apart from one that is refused.
+/// </summary>
 public sealed class IspConfigAccountActionTests
 {
     /// <summary>Gets the harness the test runs on.</summary>
@@ -32,7 +35,10 @@ public sealed class IspConfigAccountActionTests
     /// <returns>The context.</returns>
     private static PanelChangePackageContext ChangePackage(string package, string? username = "acme01")
     {
-        return new PanelChangePackageContext(ProviderHarness.Server(), ProviderHarness.Service(username), new PanelPackage(package));
+        return new PanelChangePackageContext(
+            ProviderHarness.Server(),
+            ProviderHarness.Service(username),
+            new PanelPackage(package));
     }
 
     /// <summary>Builds a password change of the sample account.</summary>
@@ -75,8 +81,10 @@ public sealed class IspConfigAccountActionTests
     {
         var client = Harness.Panel.AddClient("acme01", locked: true);
 
-        var first = await Harness.Provider.UnsuspendAccountAsync(ProviderHarness.Account("acme01"), CancellationToken.None);
-        var second = await Harness.Provider.UnsuspendAccountAsync(ProviderHarness.Account("acme01"), CancellationToken.None);
+        var account = ProviderHarness.Account("acme01");
+
+        var first = await Harness.Provider.UnsuspendAccountAsync(account, CancellationToken.None);
+        var second = await Harness.Provider.UnsuspendAccountAsync(account, CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, first.Outcome);
         Assert.Equal(PanelOperationOutcome.AlreadyApplied, second.Outcome);
@@ -84,15 +92,22 @@ public sealed class IspConfigAccountActionTests
         Assert.Equal(1, Harness.Panel.Count("client_update"));
     }
 
-    /// <summary>A suspend or unsuspend of an account that is not there is NotFound, and so is one with a reference that cannot be a user name, without any request.</summary>
+    /// <summary>
+    /// A suspend or unsuspend of an account that is not there is NotFound, and so is one with a reference that cannot
+    /// be a user name, without any request.
+    /// </summary>
     [Fact]
     public async Task SuspendAndUnsuspend_MissingAccount_AreNotFound()
     {
         var missing = await Harness.Provider.SuspendAccountAsync(Suspend("ghost99"), CancellationToken.None);
-        var missingBack = await Harness.Provider.UnsuspendAccountAsync(ProviderHarness.Account("ghost99"), CancellationToken.None);
+        var missingBack = await Harness.Provider.UnsuspendAccountAsync(
+            ProviderHarness.Account("ghost99"),
+            CancellationToken.None);
         var calls = Harness.Panel.Calls.Count;
         var badReference = await Harness.Provider.SuspendAccountAsync(Suspend("bad reference"), CancellationToken.None);
-        var noReference = await Harness.Provider.UnsuspendAccountAsync(new PanelAccountContext(ProviderHarness.Server(), ProviderHarness.Service(null)), CancellationToken.None);
+        var noReference = await Harness.Provider.UnsuspendAccountAsync(
+            new PanelAccountContext(ProviderHarness.Server(), ProviderHarness.Service(null)),
+            CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.NotFound, missing.Outcome);
         Assert.Equal(PanelOperationOutcome.NotFound, missingBack.Outcome);
@@ -115,7 +130,9 @@ public sealed class IspConfigAccountActionTests
         Assert.False(client.Locked);
     }
 
-    /// <summary>A refusal of a lock the panel carried out after all is read again and answered AlreadyApplied.</summary>
+    /// <summary>
+    /// A refusal of a lock the panel carried out after all is read again and answered AlreadyApplied.
+    /// </summary>
     [Fact]
     public async Task Suspend_RefusedButTheStateIsReached_AnswersAlreadyApplied()
     {
@@ -134,7 +151,9 @@ public sealed class IspConfigAccountActionTests
         Assert.Equal(PanelOperationOutcome.AlreadyApplied, result.Outcome);
     }
 
-    /// <summary>A refusal of an unlock the panel carried out after all is read again and answered AlreadyApplied.</summary>
+    /// <summary>
+    /// A refusal of an unlock the panel carried out after all is read again and answered AlreadyApplied.
+    /// </summary>
     [Fact]
     public async Task Unsuspend_RefusedButTheStateIsReached_AnswersAlreadyApplied()
     {
@@ -148,7 +167,9 @@ public sealed class IspConfigAccountActionTests
             }
         };
 
-        var result = await Harness.Provider.UnsuspendAccountAsync(ProviderHarness.Account("acme01"), CancellationToken.None);
+        var result = await Harness.Provider.UnsuspendAccountAsync(
+            ProviderHarness.Account("acme01"),
+            CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.AlreadyApplied, result.Outcome);
     }
@@ -172,7 +193,9 @@ public sealed class IspConfigAccountActionTests
         Assert.Equal(PanelOperationOutcome.NotFound, result.Outcome);
     }
 
-    /// <summary>A remote user that may not read clients is refused for access, by every operation that looks the account up.</summary>
+    /// <summary>
+    /// A remote user that may not read clients is refused for access, by every operation that looks the account up.
+    /// </summary>
     [Fact]
     public async Task AccountOperations_LookupDenied_AreRefusedForAccess()
     {
@@ -185,7 +208,9 @@ public sealed class IspConfigAccountActionTests
             await Harness.Provider.UnsuspendAccountAsync(ProviderHarness.Account("acme01"), CancellationToken.None),
             await Harness.Provider.TerminateAccountAsync(Terminate(), CancellationToken.None),
             await Harness.Provider.ChangePackageAsync(ChangePackage("business"), CancellationToken.None),
-            await Harness.Provider.ChangePasswordAsync(ChangePassword(ProviderHarness.NewPassword), CancellationToken.None),
+            await Harness.Provider.ChangePasswordAsync(
+                ChangePassword(ProviderHarness.NewPassword),
+                CancellationToken.None),
         };
 
         Assert.All(results, result =>
@@ -195,7 +220,9 @@ public sealed class IspConfigAccountActionTests
         });
     }
 
-    /// <summary>A terminate removes the client with everything it owns, and a repeat answers that it is already gone.</summary>
+    /// <summary>
+    /// A terminate removes the client with everything it owns, and a repeat answers that it is already gone.
+    /// </summary>
     [Fact]
     public async Task Terminate_RemovesOnce_ThenAlreadyApplied()
     {
@@ -238,7 +265,9 @@ public sealed class IspConfigAccountActionTests
         Assert.NotNull(Harness.Panel.Find("acme01"));
     }
 
-    /// <summary>A refused removal of an account that is gone by then is AlreadyApplied, because the wanted state is reached.</summary>
+    /// <summary>
+    /// A refused removal of an account that is gone by then is AlreadyApplied, because the wanted state is reached.
+    /// </summary>
     [Fact]
     public async Task Terminate_RefusedButGoneMeanwhile_IsAlreadyApplied()
     {
@@ -269,7 +298,10 @@ public sealed class IspConfigAccountActionTests
         Assert.Equal(PanelOperationOutcome.AlreadyApplied, result.Outcome);
     }
 
-    /// <summary>A package change moves the client to the template of the name, and a repeat is AlreadyApplied without another write.</summary>
+    /// <summary>
+    /// A package change moves the client to the template of the name, and a repeat is AlreadyApplied without another
+    /// write. The package the client is on is read from the client's own record.
+    /// </summary>
     [Fact]
     public async Task ChangePackage_MovesOnce_ThenAlreadyApplied()
     {
@@ -284,7 +316,10 @@ public sealed class IspConfigAccountActionTests
         Assert.Equal(1, Harness.Panel.Count("client_update"));
     }
 
-    /// <summary>A package the panel does not list, an additional template and a name that is different by case are PackageUnknown, and nothing is written.</summary>
+    /// <summary>
+    /// A package the panel does not list, an additional template and a name that is different by case are
+    /// PackageUnknown, and nothing is written.
+    /// </summary>
     /// <param name="package">The package name.</param>
     [Theory]
     [InlineData("platinum")]
@@ -302,7 +337,10 @@ public sealed class IspConfigAccountActionTests
         Assert.Equal(0, Harness.Panel.Count("client_update"));
     }
 
-    /// <summary>A package name that cannot be sent is refused as unknown before any request, even for an account that is not there.</summary>
+    /// <summary>
+    /// A package name that cannot be sent is refused as unknown before any request, even for an account that is not
+    /// there.
+    /// </summary>
     /// <param name="package">The package name.</param>
     [Theory]
     [InlineData("")]
@@ -320,12 +358,17 @@ public sealed class IspConfigAccountActionTests
     [Fact]
     public async Task ChangePackage_MissingAccount_IsNotFound()
     {
-        var result = await Harness.Provider.ChangePackageAsync(ChangePackage("business", "ghost99"), CancellationToken.None);
+        var result = await Harness.Provider.ChangePackageAsync(
+            ChangePackage("business", "ghost99"),
+            CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.NotFound, result.Outcome);
     }
 
-    /// <summary>A package change the panel's validation rejects is refused as an unknown package; one it denies is refused for access.</summary>
+    /// <summary>
+    /// A package change the panel's validation rejects is refused as an unknown package; one it denies is refused for
+    /// access.
+    /// </summary>
     [Fact]
     public async Task ChangePackage_WriteRefused_GivesTheReasonOfTheCode()
     {
@@ -345,8 +388,10 @@ public sealed class IspConfigAccountActionTests
     {
         var client = Harness.Panel.AddClient("acme01");
 
-        var first = await Harness.Provider.ChangePasswordAsync(ChangePassword(ProviderHarness.NewPassword), CancellationToken.None);
-        var second = await Harness.Provider.ChangePasswordAsync(ChangePassword(ProviderHarness.NewPassword), CancellationToken.None);
+        var change = ChangePassword(ProviderHarness.NewPassword);
+
+        var first = await Harness.Provider.ChangePasswordAsync(change, CancellationToken.None);
+        var second = await Harness.Provider.ChangePasswordAsync(change, CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, first.Outcome);
         Assert.Equal(PanelOperationOutcome.Succeeded, second.Outcome);
@@ -357,7 +402,9 @@ public sealed class IspConfigAccountActionTests
     [Fact]
     public async Task ChangePassword_MissingAccount_IsNotFound()
     {
-        var result = await Harness.Provider.ChangePasswordAsync(ChangePassword(ProviderHarness.NewPassword, "ghost99"), CancellationToken.None);
+        var result = await Harness.Provider.ChangePasswordAsync(
+            ChangePassword(ProviderHarness.NewPassword, "ghost99"),
+            CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.NotFound, result.Outcome);
     }

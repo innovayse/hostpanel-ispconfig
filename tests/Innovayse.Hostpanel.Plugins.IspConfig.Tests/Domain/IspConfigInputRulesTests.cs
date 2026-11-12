@@ -3,10 +3,16 @@ using Innovayse.Hostpanel.Plugins.IspConfig.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.IspConfig.Tests.Domain;
 
-/// <summary>The policy for what may be sent to the panel: control characters, lone surrogates and the two non-characters never are.</summary>
+/// <summary>
+/// The policy for what may be sent to the panel: control characters, lone surrogates and the two non-characters never
+/// are.
+/// </summary>
 public sealed class IspConfigInputRulesTests
 {
-    /// <summary>Gets values with a lone or reversed surrogate, each with a label, because a test runner cannot tell two lone surrogates apart by their printed form.</summary>
+    /// <summary>
+    /// Gets values with a lone or reversed surrogate, each with a label, because a test runner cannot tell two lone
+    /// surrogates apart by their printed form.
+    /// </summary>
     public static TheoryData<string, string> SurrogateValues => new()
     {
         { "lone high at the end", "lone high " + UnwritableText.LoneHigh },
@@ -26,7 +32,10 @@ public sealed class IspConfigInputRulesTests
         { "FFFF alone", UnwritableText.NonCharacterFfff.ToString() },
     };
 
-    /// <summary>Ordinary text, text with spaces and punctuation, non ASCII letters and a well formed surrogate pair can be sent.</summary>
+    /// <summary>
+    /// Ordinary text, text with spaces and punctuation, non ASCII letters and a well formed surrogate pair can be
+    /// sent.
+    /// </summary>
     /// <param name="value">The value.</param>
     [Theory]
     [InlineData("a")]

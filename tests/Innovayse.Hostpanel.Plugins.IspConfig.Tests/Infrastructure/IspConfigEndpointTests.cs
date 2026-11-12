@@ -4,7 +4,10 @@ using Innovayse.Hostpanel.Plugins.IspConfig.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.IspConfig.Tests.Infrastructure;
 
-/// <summary>Where the plugin sends its calls, which credentials it signs in with, and what the endpoint reveals when it is printed.</summary>
+/// <summary>
+/// Where the plugin sends its calls, which credentials it signs in with, and what the endpoint reveals when it is
+/// printed.
+/// </summary>
 public sealed class IspConfigEndpointTests
 {
     /// <summary>Builds a saved server.</summary>
@@ -14,7 +17,12 @@ public sealed class IspConfigEndpointTests
     /// <param name="username">The remote user.</param>
     /// <param name="secret">The remote user's password.</param>
     /// <returns>The server.</returns>
-    private static PanelServerConnection Saved(string hostname = "isp.example.test", int? port = null, bool useSsl = true, string? username = "remote-admin", string? secret = "secret-7731")
+    private static PanelServerConnection Saved(
+        string hostname = "isp.example.test",
+        int? port = null,
+        bool useSsl = true,
+        string? username = "remote-admin",
+        string? secret = "secret-7731")
     {
         return new PanelServerConnection(7, "server-one", hostname, "192.0.2.10", port, useSsl, username, null, secret);
     }
@@ -40,14 +48,18 @@ public sealed class IspConfigEndpointTests
         Assert.Equal("http://isp.example.test:9090/", endpoint.BaseAddress.ToString());
     }
 
-    /// <summary>An address of a function holds the path of the JSON server and the function name as its only query, and nothing else.</summary>
+    /// <summary>
+    /// An address of a function holds the path of the JSON server and the function name as its only query, and nothing
+    /// else.
+    /// </summary>
     [Fact]
     public void MethodUri_HoldsOnlyThePathAndTheFunctionName()
     {
         var endpoint = IspConfigEndpoint.TryCreate(Saved());
 
         Assert.NotNull(endpoint);
-        Assert.Equal("https://isp.example.test:8080/remote/json.php?client_add", endpoint.MethodUri("client_add").ToString());
+        var expected = "https://isp.example.test:8080/remote/json.php?client_add";
+        Assert.Equal(expected, endpoint.MethodUri("client_add").ToString());
     }
 
     /// <summary>The sign in arguments are the remote user and its password, in that order.</summary>
@@ -57,10 +69,14 @@ public sealed class IspConfigEndpointTests
         var endpoint = IspConfigEndpoint.TryCreate(Saved());
 
         Assert.NotNull(endpoint);
-        Assert.Equal("{\"username\":\"remote-admin\",\"password\":\"secret-7731\"}", endpoint.CreateLoginArguments().ToJsonString());
+        var expected = "{\"username\":\"remote-admin\",\"password\":\"secret-7731\"}";
+        Assert.Equal(expected, endpoint.CreateLoginArguments().ToJsonString());
     }
 
-    /// <summary>A server the plugin cannot call gives no endpoint: no user, no password, a user or password it cannot write, a bad host or a port out of range.</summary>
+    /// <summary>
+    /// A server the plugin cannot call gives no endpoint: no user, no password, a user or password it cannot write, a
+    /// bad host or a port out of range.
+    /// </summary>
     /// <param name="hostname">The host name.</param>
     /// <param name="port">The port.</param>
     /// <param name="username">The remote user.</param>
@@ -82,7 +98,9 @@ public sealed class IspConfigEndpointTests
         Assert.Null(IspConfigEndpoint.TryCreate(Saved(hostname, port, true, username, secret)));
     }
 
-    /// <summary>A password with a lone surrogate cannot be written into the sign in, so the server is not usable.</summary>
+    /// <summary>
+    /// A password with a lone surrogate cannot be written into the sign in, so the server is not usable.
+    /// </summary>
     [Fact]
     public void TryCreate_PasswordWithALoneSurrogate_GivesNothing()
     {

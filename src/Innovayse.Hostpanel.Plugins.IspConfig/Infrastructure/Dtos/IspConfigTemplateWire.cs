@@ -3,7 +3,10 @@ using Innovayse.Hostpanel.Plugins.IspConfig.Infrastructure.Configuration;
 
 namespace Innovayse.Hostpanel.Plugins.IspConfig.Infrastructure.Dtos;
 
-/// <summary>The members of an ISPConfig client template record the plugin reads. Every member is read as text, see <see cref="IspConfigTextConverter"/>.</summary>
+/// <summary>
+/// The members of an ISPConfig client template record the plugin reads. Every member is read as text, see
+/// <see cref="IspConfigTextConverter"/>.
+/// </summary>
 internal sealed record IspConfigTemplateWire
 {
     /// <summary>Gets the template's number.</summary>

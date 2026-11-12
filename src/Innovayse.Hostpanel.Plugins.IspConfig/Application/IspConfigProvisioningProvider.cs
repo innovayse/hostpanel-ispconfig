@@ -13,23 +13,25 @@ using Microsoft.Extensions.Logging;
 namespace Innovayse.Hostpanel.Plugins.IspConfig.Application;
 
 /// <summary>
-/// The ISPConfig control panel as a Hostpanel provisioning plugin (<see cref="IProvisioningPanelPlugin"/>). One instance
-/// serves every ISPConfig server: each call carries its server, and the plugin keeps no state between calls. A hosting
-/// account is an ISPConfig client with one web site, and the client's user name is the provisioning reference, which the
-/// host chooses and stores before the first create. Every operation opens one session on the server and signs out of it
-/// again, also when the work failed.
+/// The ISPConfig control panel as a Hostpanel provisioning plugin (<see cref="IProvisioningPanelPlugin"/>). One
+/// instance serves every ISPConfig server: each call carries its server, and the plugin keeps no state between calls.
+/// A hosting account is an ISPConfig client with one web site, and the client's user name is the provisioning
+/// reference, which the host chooses and stores before the first create. Every operation opens one session on the
+/// server and signs out of it again, also when the work failed.
 /// </summary>
 /// <remarks>
 /// <para>
-/// A refusal is an outcome only when the panel clearly and finally refused. A server that cannot be called, or that does not
-/// accept the saved remote user, is a wrong setting and throws a typed exception, and so does every failure that leaves the
-/// outcome open (the panel could not be reached, answered something that is not its remote API, or answered a code this
-/// plugin does not know), so the host retries. Refusal reasons come from the plugin's own checks of its input and from the
-/// code of the panel's answer, never from the panel's sentences, which echo what the caller sent.
+/// A refusal is an outcome only when the panel clearly and finally refused. A server that cannot be called, or that
+/// does not accept the saved remote user, is a wrong setting and throws a typed exception, and so does every failure
+/// that leaves the outcome open (the panel could not be reached, did not answer in time, answered something that is not
+/// its remote API, or answered a code this plugin does not know), so the host retries. Refusal reasons come from the
+/// plugin's own checks of its input and from the code of the panel's answer, never from the panel's sentences, which
+/// echo what the caller sent.
 /// </para>
 /// <para>
-/// ISPConfig has no function that issues a sign in link and the figures its remote API reports for a client are not a usage
-/// reading this plugin relies on, so single sign on and usage are answered as not supported, and nothing is sent for them.
+/// ISPConfig has no function that issues a sign in link and the figures its remote API reports for a client are not a
+/// usage reading this plugin relies on, so single sign on and usage are answered as not supported, and nothing is sent
+/// for them.
 /// </para>
 /// </remarks>
 public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IProvisioningPanelPlugin
@@ -37,23 +39,39 @@ public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IP
     /// <summary>The plugin id as declared in plugin.json.</summary>
     public const string PluginId = "ispconfig";
 
-    /// <summary>How many accounts one page of <see cref="ListAccountsAsync"/> holds; each costs one request for its record.</summary>
+    /// <summary>
+    /// How many accounts one page of <see cref="ListAccountsAsync"/> holds; each costs one request for its record.
+    /// </summary>
     public const int AccountsPerPage = 50;
 
     /// <summary>The door to the servers, which opens one session per operation.</summary>
     private readonly IIspConfigGateway _gateway;
 
     /// <summary>Initializes the provider; called by the plugin activator through its one public constructor.</summary>
-    /// <param name="configuration">The configuration the host composed for this plugin; it holds no server data.</param>
+    /// <param name="configuration">The configuration the host composed; it holds no server data.</param>
     /// <param name="logger">Structured logger.</param>
     /// <param name="transport">The host's transport, which creates the client every panel request is sent on.</param>
     public IspConfigProvisioningProvider(
         IConfiguration configuration,
         ILogger<IspConfigProvisioningProvider> logger,
         IPanelTransport transport)
+        : this(configuration, logger, transport, TimeProvider.System)
+    {
+    }
+
+    /// <summary>Initializes the provider with a clock the caller controls.</summary>
+    /// <param name="configuration">The configuration the host composed; it holds no server data.</param>
+    /// <param name="logger">Structured logger.</param>
+    /// <param name="transport">The host's transport, which creates the client every panel request is sent on.</param>
+    /// <param name="timeProvider">The clock the answer deadline and the sign out limit run on.</param>
+    internal IspConfigProvisioningProvider(
+        IConfiguration configuration,
+        ILogger<IspConfigProvisioningProvider> logger,
+        IPanelTransport transport,
+        TimeProvider timeProvider)
         : base(PluginId, configuration, logger)
     {
-        _gateway = new IspConfigGateway(transport, Logger);
+        _gateway = new IspConfigGateway(transport, timeProvider, Logger);
     }
 
     /// <inheritdoc/>
@@ -61,7 +79,10 @@ public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IP
     {
         if (InputRefusal(context, out var email) is { } invalid)
         {
-            Logger.LogWarning("ISPConfig refused the create of service {ServiceId}: an input is not acceptable ({Reason}).", context.Service.ServiceId, invalid);
+            Logger.LogWarning(
+                "ISPConfig refused the create of service {ServiceId}: an input is not acceptable ({Reason}).",
+                context.Service.ServiceId,
+                invalid);
             return PanelCreateResult.Refused(invalid);
         }
 
@@ -87,15 +108,19 @@ public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IP
             return PanelCreateResult.Refused(listing);
         }
 
-        var package = offered.FirstOrDefault(candidate => string.Equals(candidate.Name, context.Package.Name, StringComparison.Ordinal));
+        var package = FindPackage(offered, context.Package.Name);
         if (package is null)
         {
             return PanelCreateResult.Refused(PanelRefusalReason.PackageUnknown);
         }
 
-        var added = await session.AddClientAsync(
-            new IspConfigNewClient(context.Username, context.Password, ContactName(context), email, package.Id),
-            ct);
+        var newClient = new IspConfigNewClient(
+            context.Username,
+            context.Password,
+            ContactName(context),
+            email,
+            package.Id);
+        var added = await session.AddClientAsync(newClient, ct);
         if (!added.TryGet(out var clientId, out var refusal))
         {
             // A concurrent attempt may have won: a refusal is only final when the account is still not there.
@@ -105,17 +130,21 @@ public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IP
                 return await CompleteExistingAsync(session, concurrent, context, ct);
             }
 
-            Logger.LogWarning("ISPConfig refused to create the account of service {ServiceId} ({Reason}).", context.Service.ServiceId, refusal);
+            Logger.LogWarning(
+                "ISPConfig refused to create the account of service {ServiceId} ({Reason}).",
+                context.Service.ServiceId,
+                refusal);
             return PanelCreateResult.Refused(refusal);
         }
 
         var created = await session.GetClientAsync(clientId, ct);
-        if (!created.TryGet(out var newClient))
+        if (!created.TryGet(out var createdClient))
         {
             throw new IspConfigApiException(IspConfigFailure.Inconsistent);
         }
 
-        var site = await session.AddDomainAsync(clientId, new IspConfigNewDomain(newClient.WebServerId, context.DomainName), ct);
+        var domain = new IspConfigNewDomain(createdClient.WebServerId, context.DomainName);
+        var site = await session.AddDomainAsync(clientId, domain, ct);
         if (site.Outcome == IspConfigOutcome.Absent)
         {
             throw new IspConfigApiException(IspConfigFailure.Inconsistent);
@@ -124,11 +153,17 @@ public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IP
         if (site.TryGetRefusal(out var siteRefusal))
         {
             await RemoveHalfAccountAsync(session, clientId, ct);
-            Logger.LogWarning("ISPConfig refused the web site of service {ServiceId} ({Reason}).", context.Service.ServiceId, siteRefusal);
+            Logger.LogWarning(
+                "ISPConfig refused the web site of service {ServiceId} ({Reason}).",
+                context.Service.ServiceId,
+                siteRefusal);
             return PanelCreateResult.Refused(siteRefusal);
         }
 
-        Logger.LogInformation("ISPConfig account created for service {ServiceId} on server {ServerId}.", context.Service.ServiceId, context.Server.ServerId);
+        Logger.LogInformation(
+            "ISPConfig account created for service {ServiceId} on server {ServerId}.",
+            context.Service.ServiceId,
+            context.Server.ServerId);
         return PanelCreateResult.Created(context.Username, session.ControlPanelUrl);
     }
 
@@ -147,7 +182,8 @@ public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IP
     /// <inheritdoc/>
     public async Task<PanelActionResult> TerminateAccountAsync(PanelTerminateContext context, CancellationToken ct)
     {
-        // A reference that cannot be a user name names no account the panel could hold, and no account is the wanted state.
+        // A reference that cannot be a user name names no account the panel could hold, and no account is the wanted
+        // state.
         if (!IspConfigUsernames.IsValid(context.Service.ProvisioningRef))
         {
             return PanelActionResult.AlreadyDone();
@@ -157,7 +193,9 @@ public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IP
         var lookup = await session.FindClientAsync(context.Service.ProvisioningRef, ct);
         if (!lookup.TryGet(out var client))
         {
-            return lookup.TryGetRefusal(out var denied) ? PanelActionResult.Refused(denied) : PanelActionResult.AlreadyDone();
+            return lookup.TryGetRefusal(out var denied)
+                ? PanelActionResult.Refused(denied)
+                : PanelActionResult.AlreadyDone();
         }
 
         var deleted = await session.DeleteClientAsync(client.ClientId, ct);
@@ -195,15 +233,15 @@ public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IP
             context.Service.ProvisioningRef,
             async (session, client) =>
             {
-                // ISPConfig keeps the number of a template on the client, not its name, so the list is read to turn the name into the number
-                // the account is compared with.
+                // ISPConfig keeps the number of a template on the client, not its name, so the list is read to turn
+                // the name into the number the account is compared with.
                 var packages = await session.ListPackagesAsync(ct);
                 if (!packages.TryGet(out var offered, out var listing))
                 {
                     return PanelActionResult.Refused(listing);
                 }
 
-                var wanted = offered.FirstOrDefault(candidate => string.Equals(candidate.Name, context.Package.Name, StringComparison.Ordinal));
+                var wanted = FindPackage(offered, context.Package.Name);
                 if (wanted is null)
                 {
                     return PanelActionResult.Refused(PanelRefusalReason.PackageUnknown);
@@ -235,26 +273,37 @@ public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IP
         return await OnClientAsync(
             context.Server,
             context.Service.ProvisioningRef,
-            async (session, client) => ToActionResult(await session.SetPasswordAsync(client.ClientId, context.NewPassword, ct)),
+            async (session, client) =>
+                ToActionResult(await session.SetPasswordAsync(client.ClientId, context.NewPassword, ct)),
             ct);
     }
 
     /// <inheritdoc/>
-    /// <remarks>ISPConfig's remote API has no function that issues a sign in link, so nothing is sent and no link is made up.</remarks>
+    /// <remarks>
+    /// ISPConfig's remote API has no function that issues a sign in link, so nothing is sent and no link is made up.
+    /// </remarks>
     public Task<PanelSsoResult> CreateSsoLinkAsync(PanelSsoContext context, CancellationToken ct)
     {
-        return ct.IsCancellationRequested ? Task.FromCanceled<PanelSsoResult>(ct) : Task.FromResult(PanelSsoResult.NotSupported());
+        return ct.IsCancellationRequested
+            ? Task.FromCanceled<PanelSsoResult>(ct)
+            : Task.FromResult(PanelSsoResult.NotSupported());
     }
 
     /// <inheritdoc/>
-    /// <remarks>The remote API reports no usage reading this plugin relies on, so nothing is sent and no figure is made up.</remarks>
+    /// <remarks>
+    /// The remote API reports no usage reading this plugin relies on, so nothing is sent and no figure is made up.
+    /// </remarks>
     public Task<PanelUsageResult> GetUsageAsync(PanelAccountContext context, CancellationToken ct)
     {
-        return ct.IsCancellationRequested ? Task.FromCanceled<PanelUsageResult>(ct) : Task.FromResult(PanelUsageResult.NotSupported());
+        return ct.IsCancellationRequested
+            ? Task.FromCanceled<PanelUsageResult>(ct)
+            : Task.FromResult(PanelUsageResult.NotSupported());
     }
 
     /// <inheritdoc/>
-    public async Task<PanelConnectionTestResult> TestConnectionAsync(PanelTestConnectionContext context, CancellationToken ct)
+    public async Task<PanelConnectionTestResult> TestConnectionAsync(
+        PanelTestConnectionContext context,
+        CancellationToken ct)
     {
         try
         {
@@ -265,10 +314,12 @@ public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IP
                 return PanelConnectionTestResult.Connected(null, ids.Count);
             }
 
-            // A remote user that signs in but may not list clients cannot run this plugin's operations, which is a failed authentication;
-            // any other refusal means the panel did not answer as the remote API does.
-            return PanelConnectionTestResult.Failed(
-                refusal == PanelRefusalReason.AccessDenied ? PanelConnectionOutcome.AuthenticationFailed : PanelConnectionOutcome.Unreachable);
+            // A remote user that signs in but may not list clients cannot run this plugin's operations, which is a
+            // failed authentication; any other refusal means the panel did not answer as the remote API does.
+            var outcome = refusal == PanelRefusalReason.AccessDenied
+                ? PanelConnectionOutcome.AuthenticationFailed
+                : PanelConnectionOutcome.Unreachable;
+            return PanelConnectionTestResult.Failed(outcome);
         }
         catch (IspConfigNotConfiguredException)
         {
@@ -280,8 +331,12 @@ public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IP
         }
         catch (IspConfigApiException failure)
         {
-            // Finding out that the panel cannot be reached is this operation's purpose, so it answers instead of throwing.
-            Logger.LogWarning("ISPConfig connection test failed for server {ServerId} ({Failure}).", context.Server.ServerId, failure.Failure);
+            // Finding out that the panel cannot be reached is this operation's purpose, so it answers instead of
+            // throwing.
+            Logger.LogWarning(
+                "ISPConfig connection test failed for server {ServerId} ({Failure}).",
+                context.Server.ServerId,
+                failure.Failure);
             return PanelConnectionTestResult.Failed(PanelConnectionOutcome.Unreachable);
         }
     }
@@ -290,7 +345,8 @@ public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IP
     public async Task<PanelAccountListResult> ListAccountsAsync(PanelListAccountsContext context, CancellationToken ct)
     {
         var after = 0;
-        if (context.Cursor is not null && !int.TryParse(context.Cursor, NumberStyles.None, CultureInfo.InvariantCulture, out after))
+        if (context.Cursor is not null
+            && !int.TryParse(context.Cursor, NumberStyles.None, CultureInfo.InvariantCulture, out after))
         {
             throw new ArgumentException("The cursor was not issued by this plugin.", nameof(context));
         }
@@ -335,9 +391,15 @@ public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IP
         return PanelAccountListResult.Page(accounts, next);
     }
 
-    /// <summary>Checks the inputs of a create that the panel would misread, each against the reason that fits it, before anything is sent.</summary>
+    /// <summary>
+    /// Checks the inputs of a create that the panel would misread, each against the reason that fits it, before
+    /// anything is sent.
+    /// </summary>
     /// <param name="context">The create.</param>
-    /// <param name="email">The client's contact address; a missing address reads as empty, which is not valid, so the value is only used when no reason comes back.</param>
+    /// <param name="email">
+    /// The client's contact address; a missing address reads as empty, which is not valid, so the value is only used
+    /// when no reason comes back.
+    /// </param>
     /// <returns>The reason to refuse with, or <see langword="null"/> when every input can be sent.</returns>
     private static PanelRefusalReason? InputRefusal(PanelCreateAccountContext context, out string email)
     {
@@ -363,13 +425,17 @@ public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IP
         }
 
         // ISPConfig keeps a contact address for every client, and inventing one would put a made up address on a real
-        // account, so a client without a usable address is refused instead. The host's name is optional, and one that cannot
-        // be sent is refused rather than changed.
-        var nameUnsendable = !string.IsNullOrEmpty(context.Client.Name) && !IspConfigInputRules.IsSendable(context.Client.Name);
+        // account, so a client without a usable address is refused instead. The host's name is optional, and one that
+        // cannot be sent is refused rather than changed.
+        var nameUnsendable = !string.IsNullOrEmpty(context.Client.Name)
+            && !IspConfigInputRules.IsSendable(context.Client.Name);
         return nameUnsendable || !IspConfigEmails.IsValid(email) ? PanelRefusalReason.Other : null;
     }
 
-    /// <summary>Chooses the contact person's name of a new client: the host's name for the client, or the user name when the host has none.</summary>
+    /// <summary>
+    /// Chooses the contact person's name of a new client: the host's name for the client, or the user name when the
+    /// host has none.
+    /// </summary>
     /// <param name="context">The create the name is for.</param>
     /// <returns>The name.</returns>
     private static string ContactName(PanelCreateAccountContext context)
@@ -377,14 +443,33 @@ public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IP
         return string.IsNullOrWhiteSpace(context.Client.Name) ? context.Username : context.Client.Name;
     }
 
-    /// <summary>Answers the existing account of a create that found its user name already taken, and finishes it when an earlier attempt stopped before the web site.</summary>
+    /// <summary>Finds the package with a name among the packages the panel offers.</summary>
+    /// <param name="offered">The main client templates of the panel.</param>
+    /// <param name="name">The package name the host sent; names are compared exactly.</param>
+    /// <returns>The package, or <see langword="null"/> when the panel offers none of that name.</returns>
+    private static IspConfigPackage? FindPackage(IReadOnlyList<IspConfigPackage> offered, string name)
+    {
+        return offered.FirstOrDefault(candidate => string.Equals(candidate.Name, name, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Answers the existing account of a create that found its user name already taken, and finishes it when an
+    /// earlier attempt stopped before the web site.
+    /// </summary>
     /// <param name="session">The open session.</param>
     /// <param name="client">The client the user name belongs to.</param>
     /// <param name="context">The create being repeated.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns><c>AlreadyApplied</c> with the reference and the account's domain, so the host can tell its own earlier attempt from a stranger's account; or a refusal when the panel does not let the account be read or finished.</returns>
+    /// <returns>
+    /// <c>AlreadyApplied</c> with the reference and the account's domain, so the host can tell its own earlier attempt
+    /// from a stranger's account; or a refusal when the panel does not let the account be read or finished.
+    /// </returns>
     /// <exception cref="IspConfigApiException">The account disappeared while it was being finished.</exception>
-    private async Task<PanelCreateResult> CompleteExistingAsync(IIspConfigSession session, IspConfigClient client, PanelCreateAccountContext context, CancellationToken ct)
+    private static async Task<PanelCreateResult> CompleteExistingAsync(
+        IIspConfigSession session,
+        IspConfigClient client,
+        PanelCreateAccountContext context,
+        CancellationToken ct)
     {
         var domains = await session.ListDomainsAsync(client.ClientId, ct);
         if (domains.TryGetRefusal(out var listing))
@@ -397,7 +482,8 @@ public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IP
             return PanelCreateResult.AlreadyExists(client.Username, names[0], session.ControlPanelUrl);
         }
 
-        var site = await session.AddDomainAsync(client.ClientId, new IspConfigNewDomain(client.WebServerId, context.DomainName), ct);
+        var domain = new IspConfigNewDomain(client.WebServerId, context.DomainName);
+        var site = await session.AddDomainAsync(client.ClientId, domain, ct);
         if (site.Outcome == IspConfigOutcome.Absent)
         {
             throw new IspConfigApiException(IspConfigFailure.Inconsistent);
@@ -408,11 +494,16 @@ public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IP
             : PanelCreateResult.AlreadyExists(client.Username, context.DomainName, session.ControlPanelUrl);
     }
 
-    /// <summary>Removes the client a create made when the panel then refused its web site, so a refused create leaves no half account behind.</summary>
+    /// <summary>
+    /// Removes the client a create made when the panel then refused its web site, so a refused create leaves no half
+    /// account behind.
+    /// </summary>
     /// <param name="session">The open session.</param>
     /// <param name="clientId">The number of the client this very call created.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <exception cref="IspConfigApiException">The client could not be removed, so what the panel holds is not known.</exception>
+    /// <exception cref="IspConfigApiException">
+    /// The client could not be removed, so what the panel holds is not known.
+    /// </exception>
     private static async Task RemoveHalfAccountAsync(IIspConfigSession session, int clientId, CancellationToken ct)
     {
         var removed = await session.DeleteClientAsync(clientId, ct);
@@ -422,7 +513,9 @@ public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IP
         }
     }
 
-    /// <summary>Turns the result of a write on a client into the answer of an operation that returns nothing else.</summary>
+    /// <summary>
+    /// Turns the result of a write on a client into the answer of an operation that returns nothing else.
+    /// </summary>
     /// <param name="result">What the panel answered.</param>
     /// <returns><c>Succeeded</c>, <c>NotFound</c> or a refusal with its reason.</returns>
     private static PanelActionResult ToActionResult(IspConfigCommandResult result)
@@ -436,8 +529,9 @@ public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IP
     }
 
     /// <summary>
-    /// Runs an operation on an account the panel holds. A server that cannot be called or a remote user the panel refuses is
-    /// raised, a read the panel refuses ends as a refusal, and an account the panel does not hold ends as <c>NotFound</c>.
+    /// Runs an operation on an account the panel holds. A server that cannot be called or a remote user the panel
+    /// refuses is raised, a read the panel refuses ends as a refusal, and an account the panel does not hold ends as
+    /// <c>NotFound</c>.
     /// </summary>
     /// <param name="server">The server the account lives on.</param>
     /// <param name="username">The account's user name, already checked by <see cref="IspConfigUsernames"/>.</param>
@@ -460,13 +554,19 @@ public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IP
         return lookup.TryGetRefusal(out var denied) ? PanelActionResult.Refused(denied) : PanelActionResult.NotFound();
     }
 
-    /// <summary>Moves an account to the locked or the active state, and leaves it alone when it is there already.</summary>
+    /// <summary>
+    /// Moves an account to the locked or the active state, and leaves it alone when it is there already.
+    /// </summary>
     /// <param name="server">The server the account lives on.</param>
     /// <param name="service">The service and its account reference.</param>
     /// <param name="suspended"><see langword="true"/> to suspend, <see langword="false"/> to unsuspend.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns><c>Succeeded</c>, <c>AlreadyApplied</c>, <c>NotFound</c> or a refusal.</returns>
-    private async Task<PanelActionResult> SetSuspendedAsync(PanelServerConnection server, PanelService service, bool suspended, CancellationToken ct)
+    private async Task<PanelActionResult> SetSuspendedAsync(
+        PanelServerConnection server,
+        PanelService service,
+        bool suspended,
+        CancellationToken ct)
     {
         if (!IspConfigUsernames.IsValid(service.ProvisioningRef))
         {
@@ -478,6 +578,7 @@ public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IP
             service.ProvisioningRef,
             async (session, client) =>
             {
+                // The state is the client's own record, read before anything is written.
                 if (client.Locked == suspended)
                 {
                     return PanelActionResult.AlreadyDone();
@@ -493,7 +594,9 @@ public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IP
                 var after = await session.FindClientAsync(client.Username, ct);
                 if (after.TryGet(out var current))
                 {
-                    return current.Locked == suspended ? PanelActionResult.AlreadyDone() : PanelActionResult.Refused(refusal);
+                    return current.Locked == suspended
+                        ? PanelActionResult.AlreadyDone()
+                        : PanelActionResult.Refused(refusal);
                 }
 
                 return after.TryGetRefusal(out _) ? PanelActionResult.Refused(refusal) : PanelActionResult.NotFound();

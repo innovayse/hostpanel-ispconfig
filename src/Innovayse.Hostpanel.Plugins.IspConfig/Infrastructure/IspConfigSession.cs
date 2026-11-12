@@ -12,15 +12,17 @@ using Microsoft.Extensions.Logging;
 namespace Innovayse.Hostpanel.Plugins.IspConfig.Infrastructure;
 
 /// <summary>
-/// One signed in session on an ISPConfig server. The session id is held in a private field and written only into the body
-/// of a request: it is never in an address, a log line, an exception or a printed form. Disposing the session signs out, and
-/// the sign out runs also when the work failed or was cancelled, on its own time limit so a cancelled call still releases the
-/// session.
+/// One signed in session on an ISPConfig server. The session id is held in a private field and written only into the
+/// body of a request: it is never in an address, a log line, an exception or a printed form. Disposing the session
+/// signs out, and the sign out runs also when the work failed or was cancelled, on its own time limit so a cancelled
+/// call still releases the session.
 /// </summary>
 internal sealed class IspConfigSession : IIspConfigSession
 {
-    /// <summary>How long the sign out may take; it runs after the work, also when the caller's token is already cancelled.</summary>
-    private static readonly TimeSpan SignOutTimeout = TimeSpan.FromSeconds(10);
+    /// <summary>
+    /// How long the sign out may take; it runs after the work, also when the caller's token is already cancelled.
+    /// </summary>
+    public static readonly TimeSpan SignOutTimeout = TimeSpan.FromSeconds(10);
 
     /// <summary>Sends the calls and owns the client behind them.</summary>
     private readonly IspConfigRpc _rpc;
@@ -28,7 +30,12 @@ internal sealed class IspConfigSession : IIspConfigSession
     /// <summary>The session id the panel gave at the sign in. Secret.</summary>
     private readonly string _sessionId;
 
-    /// <summary>Structured logger; it never receives a credential, a session id, a name or a panel sentence.</summary>
+    /// <summary>The clock the sign out limit runs on.</summary>
+    private readonly TimeProvider _timeProvider;
+
+    /// <summary>
+    /// Structured logger; it never receives a credential, a session id, a name or a panel sentence.
+    /// </summary>
     private readonly ILogger _logger;
 
     /// <summary>Whether the session was already signed out and released.</summary>
@@ -38,12 +45,19 @@ internal sealed class IspConfigSession : IIspConfigSession
     /// <param name="rpc">Sends the calls; the session takes ownership and releases it when it is disposed.</param>
     /// <param name="controlPanelUrl">The address of the panel's login page.</param>
     /// <param name="sessionId">The session id the panel gave at the sign in. Secret.</param>
+    /// <param name="timeProvider">The clock the sign out limit runs on.</param>
     /// <param name="logger">Structured logger.</param>
-    public IspConfigSession(IspConfigRpc rpc, string controlPanelUrl, string sessionId, ILogger logger)
+    public IspConfigSession(
+        IspConfigRpc rpc,
+        string controlPanelUrl,
+        string sessionId,
+        TimeProvider timeProvider,
+        ILogger logger)
     {
         _rpc = rpc;
         ControlPanelUrl = controlPanelUrl;
         _sessionId = sessionId;
+        _timeProvider = timeProvider;
         _logger = logger;
     }
 
@@ -51,11 +65,21 @@ internal sealed class IspConfigSession : IIspConfigSession
     public string ControlPanelUrl { get; }
 
     /// <inheritdoc/>
-    public Task<IspConfigLookup<IspConfigClient>> FindClientAsync(string username, CancellationToken ct)
+    public async Task<IspConfigLookup<IspConfigClient>> FindClientAsync(string username, CancellationToken ct)
     {
+        // The function answers the login's sys_user row, which names the client but holds none of its fields, so the
+        // client record itself is read in a second call.
         var arguments = NewArguments();
         arguments[IspConfigFields.Username] = username;
-        return LookupAsync(IspConfigMethods.ClientGetByUsername, arguments, ReadClient, ct);
+        var login = await LookupAsync(IspConfigMethods.ClientGetByUsername, arguments, ReadClientId, ct);
+        if (!login.TryGet(out var clientId))
+        {
+            return login.TryGetRefusal(out var refusal)
+                ? IspConfigLookup<IspConfigClient>.Refuse(refusal)
+                : IspConfigLookup<IspConfigClient>.Missing();
+        }
+
+        return await GetClientAsync(clientId, ct);
     }
 
     /// <inheritdoc/>
@@ -151,7 +175,8 @@ internal sealed class IspConfigSession : IIspConfigSession
     /// <inheritdoc/>
     public Task<IspConfigCommandResult> SetLockedAsync(int clientId, bool locked, CancellationToken ct)
     {
-        return UpdateClientAsync(clientId, IspConfigFields.Locked, locked ? IspConfigFields.Yes : IspConfigFields.No, PanelRefusalReason.Other, ct);
+        var flag = locked ? IspConfigFields.Yes : IspConfigFields.No;
+        return UpdateClientAsync(clientId, IspConfigFields.Locked, flag, PanelRefusalReason.Other, ct);
     }
 
     /// <inheritdoc/>
@@ -164,7 +189,12 @@ internal sealed class IspConfigSession : IIspConfigSession
     /// <inheritdoc/>
     public Task<IspConfigCommandResult> SetPackageAsync(int clientId, int packageId, CancellationToken ct)
     {
-        return UpdateClientAsync(clientId, IspConfigFields.TemplateMaster, packageId, PanelRefusalReason.PackageUnknown, ct);
+        return UpdateClientAsync(
+            clientId,
+            IspConfigFields.TemplateMaster,
+            packageId,
+            PanelRefusalReason.PackageUnknown,
+            ct);
     }
 
     /// <inheritdoc/>
@@ -186,12 +216,15 @@ internal sealed class IspConfigSession : IIspConfigSession
         _released = true;
         try
         {
-            using var limit = new CancellationTokenSource(SignOutTimeout);
+            using var limit = new CancellationTokenSource(SignOutTimeout, _timeProvider);
             await _rpc.CallAsync(IspConfigMethods.Logout, NewArguments(), limit.Token);
         }
-        catch (Exception ex) when (ex is IspConfigApiException or IspConfigAccessRejectedException or OperationCanceledException)
+        catch (Exception ex) when (ex is IspConfigApiException
+            or IspConfigAccessRejectedException
+            or OperationCanceledException)
         {
-            // A session that cannot be ended is released by the panel's own expiry; the work's own outcome must not be lost to it.
+            // A session that cannot be ended is released by the panel's own expiry; the work's own outcome must not
+            // be lost to it.
             _logger.LogWarning("ISPConfig sign out failed ({ErrorType}).", ex.GetType().Name);
         }
         finally
@@ -201,14 +234,36 @@ internal sealed class IspConfigSession : IIspConfigSession
     }
 
     /// <summary>Reads a client record, or no client when the value is not a record.</summary>
-    /// <param name="element">The value the call returned; <c>false</c>, <c>null</c> or an empty list when the panel holds no such client.</param>
+    /// <param name="element">
+    /// The value the call returned; <c>false</c>, <c>null</c> or an empty list when the panel holds no such client.
+    /// </param>
     /// <returns>The client, or no client.</returns>
     /// <exception cref="IspConfigApiException">The value is a record that is not a client record.</exception>
     private static IspConfigLookup<IspConfigClient> ReadClient(JsonElement element)
     {
         return element.ValueKind == JsonValueKind.Object
-            ? IspConfigLookup<IspConfigClient>.Found(IspConfigWireMapper.ToClient(Deserialize<IspConfigClientWire>(element)))
+            ? IspConfigLookup<IspConfigClient>.Found(
+                IspConfigWireMapper.ToClient(Deserialize<IspConfigClientWire>(element)))
             : IspConfigLookup<IspConfigClient>.Missing();
+    }
+
+    /// <summary>Reads the client number out of the login row that <c>client_get_by_username</c> answers.</summary>
+    /// <param name="element">
+    /// The value the call returned; <c>false</c>, <c>null</c> or an empty list when the panel holds no such login.
+    /// </param>
+    /// <returns>
+    /// The client number, or no client when the value is not a row or the login belongs to no client.
+    /// </returns>
+    /// <exception cref="IspConfigApiException">The value is a row that does not name a client number.</exception>
+    private static IspConfigLookup<int> ReadClientId(JsonElement element)
+    {
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            return IspConfigLookup<int>.Missing();
+        }
+
+        var clientId = IspConfigWireMapper.ToClientId(Deserialize<IspConfigSysUserWire>(element));
+        return clientId > 0 ? IspConfigLookup<int>.Found(clientId) : IspConfigLookup<int>.Missing();
     }
 
     /// <summary>Reads the group number of a client.</summary>
@@ -299,7 +354,9 @@ internal sealed class IspConfigSession : IIspConfigSession
     /// <summary>Reads the number the panel gave a new client.</summary>
     /// <param name="element">The value the call returned.</param>
     /// <returns>The number.</returns>
-    /// <exception cref="IspConfigApiException">The value is not a positive whole number, so it is not the number of a client.</exception>
+    /// <exception cref="IspConfigApiException">
+    /// The value is not a positive whole number, so it is not the number of a client.
+    /// </exception>
     private static int ReadNewClientId(JsonElement element)
     {
         return IspConfigJson.TryReadNumber(element, out var clientId) && clientId > 0
@@ -325,7 +382,9 @@ internal sealed class IspConfigSession : IIspConfigSession
         }
     }
 
-    /// <summary>Starts the arguments of a call with the session id, which every call after the sign in carries first.</summary>
+    /// <summary>
+    /// Starts the arguments of a call with the session id, which every call after the sign in carries first.
+    /// </summary>
     /// <returns>The arguments.</returns>
     private JsonObject NewArguments()
     {
@@ -339,7 +398,12 @@ internal sealed class IspConfigSession : IIspConfigSession
     /// <param name="invalid">The reason to give when the panel's validation rejects the data.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The panel's answer.</returns>
-    private Task<IspConfigCommandResult> UpdateClientAsync(int clientId, string field, JsonNode value, PanelRefusalReason invalid, CancellationToken ct)
+    private Task<IspConfigCommandResult> UpdateClientAsync(
+        int clientId,
+        string field,
+        JsonNode value,
+        PanelRefusalReason invalid,
+        CancellationToken ct)
     {
         var arguments = NewArguments();
         arguments[IspConfigFields.ClientId] = clientId;
@@ -356,7 +420,11 @@ internal sealed class IspConfigSession : IIspConfigSession
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The data, no such client, or a refusal.</returns>
     /// <exception cref="IspConfigApiException">The panel answered a code the plugin does not know.</exception>
-    private async Task<IspConfigLookup<T>> LookupAsync<T>(string method, JsonObject arguments, Func<JsonElement, IspConfigLookup<T>> read, CancellationToken ct)
+    private async Task<IspConfigLookup<T>> LookupAsync<T>(
+        string method,
+        JsonObject arguments,
+        Func<JsonElement, IspConfigLookup<T>> read,
+        CancellationToken ct)
         where T : notnull
     {
         var envelope = await _rpc.CallAsync(method, arguments, ct);
@@ -374,11 +442,19 @@ internal sealed class IspConfigSession : IIspConfigSession
     /// <param name="method">The remote function.</param>
     /// <param name="arguments">The arguments.</param>
     /// <param name="read">Reads the value the call returned.</param>
-    /// <param name="invalid">The reason to give when the panel's validation rejects the data, or <see langword="null"/> for a read, which has no data to reject.</param>
+    /// <param name="invalid">
+    /// The reason to give when the panel's validation rejects the data, or <see langword="null"/> for a read, which has
+    /// no data to reject.
+    /// </param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The data, or a refusal.</returns>
     /// <exception cref="IspConfigApiException">The panel answered a code the plugin does not know.</exception>
-    private async Task<IspConfigReply<T>> ReplyAsync<T>(string method, JsonObject arguments, Func<JsonElement, T> read, PanelRefusalReason? invalid, CancellationToken ct)
+    private async Task<IspConfigReply<T>> ReplyAsync<T>(
+        string method,
+        JsonObject arguments,
+        Func<JsonElement, T> read,
+        PanelRefusalReason? invalid,
+        CancellationToken ct)
         where T : notnull
     {
         var envelope = await _rpc.CallAsync(method, arguments, ct);
@@ -398,7 +474,11 @@ internal sealed class IspConfigSession : IIspConfigSession
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Accepted, no such client, or a refusal.</returns>
     /// <exception cref="IspConfigApiException">The panel answered a code the plugin does not know.</exception>
-    private async Task<IspConfigCommandResult> CommandAsync(string method, JsonObject arguments, PanelRefusalReason invalid, CancellationToken ct)
+    private async Task<IspConfigCommandResult> CommandAsync(
+        string method,
+        JsonObject arguments,
+        PanelRefusalReason invalid,
+        CancellationToken ct)
     {
         var envelope = await _rpc.CallAsync(method, arguments, ct);
         return envelope.Fault switch
@@ -411,7 +491,9 @@ internal sealed class IspConfigSession : IIspConfigSession
         };
     }
 
-    /// <summary>Builds the exception for an answer whose code leaves the outcome open, and records the fault kind.</summary>
+    /// <summary>
+    /// Builds the exception for an answer whose code leaves the outcome open, and records the fault kind.
+    /// </summary>
     /// <param name="method">The remote function.</param>
     /// <param name="fault">What the code said.</param>
     /// <returns>The exception to throw.</returns>

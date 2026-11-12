@@ -1,8 +1,8 @@
 namespace Innovayse.Hostpanel.Plugins.IspConfig.Tests.Support;
 
 /// <summary>
-/// The characters the plugin never sends. They are written as escapes and held in constants so a test can build a value from
-/// them at run time: an attribute cannot carry a lone surrogate, because attribute arguments are stored as UTF-8.
+/// The characters the plugin never sends. They are written as escapes and held in constants so a test can build a value
+/// from them at run time: an attribute cannot carry a lone surrogate, because attribute arguments are stored as UTF-8.
 /// </summary>
 internal static class UnwritableText
 {

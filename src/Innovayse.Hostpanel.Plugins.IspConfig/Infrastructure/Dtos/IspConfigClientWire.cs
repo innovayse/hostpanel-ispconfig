@@ -3,7 +3,10 @@ using Innovayse.Hostpanel.Plugins.IspConfig.Infrastructure.Configuration;
 
 namespace Innovayse.Hostpanel.Plugins.IspConfig.Infrastructure.Dtos;
 
-/// <summary>The members of an ISPConfig client record the plugin reads. Every member is read as text, see <see cref="IspConfigTextConverter"/>.</summary>
+/// <summary>
+/// The members of an ISPConfig client record the plugin reads, as <c>client_get</c> answers it. Every member is read as
+/// text, see <see cref="IspConfigTextConverter"/>.
+/// </summary>
 internal sealed record IspConfigClientWire
 {
     /// <summary>Gets the client's number.</summary>

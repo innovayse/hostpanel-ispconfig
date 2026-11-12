@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -5,10 +6,13 @@ using System.Text.Json.Nodes;
 namespace Innovayse.Hostpanel.Plugins.IspConfig.Tests.Support;
 
 /// <summary>
-/// A fake ISPConfig remote API, written from the documentation: one JSON server that answers the functions the plugin calls
-/// against a small state of clients, templates and sites, and records every request. It prints database values as text, the
-/// way the real panel does, and it answers an unknown or expired session with a fault. Tests change its state, force an HTTP
-/// status or a fault code for one function, or lose the answer of a function after it was carried out.
+/// A fake ISPConfig remote API, written from the panel's source: one JSON server that answers the functions the plugin
+/// calls against a small state of clients, templates and sites, and records every request. It prints database values
+/// as text, the way the real panel does, and it answers an unknown or expired session with a fault.
+/// <c>client_get_by_username</c> answers the login's <c>sys_user</c> row, as the real function does, which names the
+/// client and holds none of the client's own fields; only <c>client_get</c> answers the client record. Tests change its
+/// state, force an HTTP status or a fault code for one function, stall one function, or lose the answer of a function
+/// after it was carried out.
 /// </summary>
 internal sealed class FakeIspConfigPanel : HttpMessageHandler
 {
@@ -23,6 +27,9 @@ internal sealed class FakeIspConfigPanel : HttpMessageHandler
 
     /// <summary>The web server number clients are created on.</summary>
     public const int DefaultWebServer = 1;
+
+    /// <summary>The user name of a login that belongs to no client, such as the panel's own administrator.</summary>
+    public const string ClientlessLogin = "panel-admin";
 
     /// <summary>The code of a call that ran.</summary>
     private const string OkCode = "ok";
@@ -42,8 +49,17 @@ internal sealed class FakeIspConfigPanel : HttpMessageHandler
     /// <summary>The code the fake answers for a sign in it refuses.</summary>
     private const string LoginFailedCode = "login_failed";
 
+    /// <summary>The number a login row without a client carries as its client.</summary>
+    private const string NoClient = "0";
+
+    /// <summary>How far a login's <c>userid</c> is from the number of its client.</summary>
+    private const int LoginIdOffset = 5000;
+
     /// <summary>The sessions that are open.</summary>
     private readonly HashSet<string> _sessions = [];
+
+    /// <summary>Completes when a stalled function has started to wait.</summary>
+    private readonly TaskCompletionSource _stalled = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     /// <summary>The number the next session id carries.</summary>
     private int _nextSession = 1;
@@ -51,7 +67,10 @@ internal sealed class FakeIspConfigPanel : HttpMessageHandler
     /// <summary>The number the next client gets.</summary>
     private int _nextClientId = 100;
 
-    /// <summary>Initializes the panel with the main templates <c>starter</c> and <c>business</c> and the additional template <c>extra-mail</c>.</summary>
+    /// <summary>
+    /// Initializes the panel with the main templates <c>starter</c> and <c>business</c> and the additional template
+    /// <c>extra-mail</c>.
+    /// </summary>
     public FakeIspConfigPanel()
     {
         Templates.Add(new FakeTemplate(1, "starter", "m"));
@@ -77,7 +96,16 @@ internal sealed class FakeIspConfigPanel : HttpMessageHandler
     /// <summary>Gets the number of sessions that are open now.</summary>
     public int OpenSessions => _sessions.Count;
 
-    /// <summary>Gets or sets an HTTP status the panel answers for every request, with <see cref="ForcedBody"/>; <see langword="null"/> for none.</summary>
+    /// <summary>
+    /// Gets a task that completes when a function of <see cref="StalledFunctions"/> was called and has started to
+    /// wait, so a test moves the clock only once the call is blocked.
+    /// </summary>
+    public Task Stalled => _stalled.Task;
+
+    /// <summary>
+    /// Gets or sets an HTTP status the panel answers for every request, with <see cref="ForcedBody"/>;
+    /// <see langword="null"/> for none.
+    /// </summary>
     public HttpStatusCode? ForcedStatus { get; set; }
 
     /// <summary>Gets or sets the body sent with <see cref="ForcedStatus"/>.</summary>
@@ -89,19 +117,35 @@ internal sealed class FakeIspConfigPanel : HttpMessageHandler
     /// <summary>Gets the fault codes the panel answers for one function, by function name.</summary>
     public Dictionary<string, string> FaultFor { get; } = [];
 
-    /// <summary>Gets the functions whose answer is lost: the panel carries the call out and then answers HTTP 502.</summary>
+    /// <summary>
+    /// Gets the functions whose answer is lost: the panel carries the call out and then answers HTTP 502.
+    /// </summary>
     public HashSet<string> LostAnswers { get; } = [];
 
-    /// <summary>Gets or sets an action that runs when a request arrives, with the function name, before the panel looks at it.</summary>
+    /// <summary>
+    /// Gets the functions the panel never answers: the request arrives and then waits until the caller gives up.
+    /// </summary>
+    public HashSet<string> StalledFunctions { get; } = [];
+
+    /// <summary>
+    /// Gets or sets an action that runs when a request arrives, with the function name, before the panel looks at it.
+    /// </summary>
     public Action<string>? OnRequest { get; set; }
 
     /// <summary>Adds a client with a web site, the way a finished create leaves one.</summary>
     /// <param name="username">The client's user name.</param>
     /// <param name="packageId">The number of the main template the client is on.</param>
     /// <param name="locked">Whether the client starts locked.</param>
-    /// <param name="domain">The domain of the client's web site, or <see langword="null"/> for a client without a site (a half finished create).</param>
+    /// <param name="domain">
+    /// The domain of the client's web site, or <see langword="null"/> for a client without a site (a half finished
+    /// create).
+    /// </param>
     /// <returns>The client.</returns>
-    public FakeClient AddClient(string username, int packageId = 1, bool locked = false, string? domain = "example.test")
+    public FakeClient AddClient(
+        string username,
+        int packageId = 1,
+        bool locked = false,
+        string? domain = "example.test")
     {
         var client = new FakeClient
         {
@@ -139,35 +183,26 @@ internal sealed class FakeIspConfigPanel : HttpMessageHandler
         return Calls.Count(call => call.Method == method);
     }
 
+    /// <summary>
+    /// Gives the fake's own denial for a function, so a test can make the remote user lose a permission.
+    /// </summary>
+    /// <param name="method">The function name.</param>
+    public void Deny(string method)
+    {
+        FaultFor[method] = DeniedCode;
+    }
+
     /// <summary>Answers a request.</summary>
     /// <param name="request">The request.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The answer.</returns>
-    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    protected override async Task<HttpResponseMessage> SendAsync(
+        HttpRequestMessage request,
+        CancellationToken cancellationToken)
     {
-        // A transport sends nothing once the caller has given up.
-        cancellationToken.ThrowIfCancellationRequested();
-        var uri = request.RequestUri ?? throw new InvalidOperationException("The request has no address.");
-        var method = uri.Query.TrimStart('?');
-        var text = request.Content is null ? "{}" : await request.Content.ReadAsStringAsync(cancellationToken);
-        var body = JsonNode.Parse(text)?.AsObject() ?? new JsonObject();
-        Calls.Add(new RecordedCall(method, uri, body));
-
-        OnRequest?.Invoke(method);
-        cancellationToken.ThrowIfCancellationRequested();
-
-        if (ForcedStatus is { } forced)
-        {
-            return Answer(forced, ForcedBody);
-        }
-
-        if (StatusFor.TryGetValue(method, out var status))
-        {
-            return Answer(status, "<html>gateway trouble</html>");
-        }
-
-        var envelope = FaultFor.TryGetValue(method, out var code) ? Fault(code) : Handle(method, body);
-        return LostAnswers.Contains(method) ? Answer(HttpStatusCode.BadGateway, "<html>lost</html>") : Answer(HttpStatusCode.OK, envelope.ToJsonString());
+        var response = await AnswerAsync(request, cancellationToken);
+        response.RequestMessage = request;
+        return response;
     }
 
     /// <summary>Builds an HTTP answer.</summary>
@@ -187,12 +222,121 @@ internal sealed class FakeIspConfigPanel : HttpMessageHandler
         return new JsonObject { ["code"] = OkCode, ["message"] = string.Empty, ["response"] = response };
     }
 
-    /// <summary>Builds the envelope of a fault. The message echoes a made up input, as the real panel's messages do.</summary>
+    /// <summary>
+    /// Builds the envelope of a fault. The message echoes a made up input, as the real panel's messages do.
+    /// </summary>
     /// <param name="code">The fault code.</param>
     /// <returns>The envelope.</returns>
     private static JsonObject Fault(string code)
     {
-        return new JsonObject { ["code"] = code, ["message"] = "Failed for acme01 with Sample-pass-9154 on isp.example.test", ["response"] = false };
+        return new JsonObject
+        {
+            ["code"] = code,
+            ["message"] = "Failed for acme01 with Sample-pass-9154 on isp.example.test",
+            ["response"] = false,
+        };
+    }
+
+    /// <summary>Reads a number that was sent as a number or as text.</summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The number, or 0.</returns>
+    private static int IntOf(JsonNode? node)
+    {
+        return node is null ? 0 : int.Parse(node.ToString(), CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// Builds the <c>sys_user</c> row of a login, every value as text. The row names the client the login belongs to
+    /// and holds none of the client's own fields: no lock state, no template, no web server.
+    /// </summary>
+    /// <param name="username">The login's user name.</param>
+    /// <param name="client">
+    /// The client the login belongs to, or <see langword="null"/> for a login that has none.
+    /// </param>
+    /// <returns>The envelope with the row.</returns>
+    private static JsonObject LoginRow(string username, FakeClient? client)
+    {
+        var clientId = client is null ? NoClient : client.Id.ToString(CultureInfo.InvariantCulture);
+        return Ok(new JsonObject
+        {
+            ["userid"] = ((client?.Id ?? 0) + LoginIdOffset).ToString(CultureInfo.InvariantCulture),
+            ["username"] = username,
+            ["typ"] = client is null ? "admin" : "user",
+            ["active"] = "1",
+            ["client_id"] = clientId,
+        });
+    }
+
+    /// <summary>Builds the record of a client, every value as text.</summary>
+    /// <param name="client">The client.</param>
+    /// <returns>The envelope with the record, or the fault for a client that is not there.</returns>
+    private static JsonObject ClientOrFault(FakeClient? client)
+    {
+        if (client is null)
+        {
+            return Fault(NotFoundCode);
+        }
+
+        return Ok(new JsonObject
+        {
+            ["client_id"] = client.Id.ToString(CultureInfo.InvariantCulture),
+            ["username"] = client.Username,
+            ["locked"] = client.Locked ? "y" : "n",
+            ["template_master"] = client.PackageId.ToString(CultureInfo.InvariantCulture),
+            ["default_webserver"] = client.WebServerId.ToString(CultureInfo.InvariantCulture),
+        });
+    }
+
+    /// <summary>Builds the record of a template, every value as text.</summary>
+    /// <param name="template">The template.</param>
+    /// <returns>The record.</returns>
+    private static JsonNode? Template(FakeTemplate template)
+    {
+        return new JsonObject
+        {
+            ["template_id"] = template.Id.ToString(CultureInfo.InvariantCulture),
+            ["template_name"] = template.Name,
+            ["template_type"] = template.Type,
+        };
+    }
+
+    /// <summary>Answers a request the way the panel would, after recording it.</summary>
+    /// <param name="request">The request.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The answer.</returns>
+    private async Task<HttpResponseMessage> AnswerAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        // A transport sends nothing once the caller has given up.
+        cancellationToken.ThrowIfCancellationRequested();
+        var uri = request.RequestUri ?? throw new InvalidOperationException("The request has no address.");
+        var method = uri.Query.TrimStart('?');
+        var text = request.Content is null ? "{}" : await request.Content.ReadAsStringAsync(cancellationToken);
+        var body = JsonNode.Parse(text)?.AsObject() ?? new JsonObject();
+        Calls.Add(new RecordedCall(method, uri, body));
+
+        OnRequest?.Invoke(method);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (StalledFunctions.Contains(method))
+        {
+            _stalled.TrySetResult();
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+        }
+
+        if (ForcedStatus is { } forced)
+        {
+            return Answer(forced, ForcedBody);
+        }
+
+        if (StatusFor.TryGetValue(method, out var status))
+        {
+            return Answer(status, "<html>gateway trouble</html>");
+        }
+
+        var envelope = FaultFor.TryGetValue(method, out var code) ? Fault(code) : Handle(method, body);
+        return LostAnswers.Contains(method)
+            ? Answer(HttpStatusCode.BadGateway, "<html>lost</html>")
+            : Answer(HttpStatusCode.OK, envelope.ToJsonString());
     }
 
     /// <summary>Runs one function against the state.</summary>
@@ -219,14 +363,16 @@ internal sealed class FakeIspConfigPanel : HttpMessageHandler
                 SignOuts++;
                 return Ok(true);
             case "client_get_by_username":
-                return ClientOrFault(Find(body["username"]?.GetValue<string>() ?? string.Empty));
+                return LoginOrFault(body["username"]?.GetValue<string>() ?? string.Empty);
             case "client_get":
                 return ClientOrFault(Clients.FirstOrDefault(client => client.Id == IntOf(body["client_id"])));
             case "client_get_all":
-                return Ok(new JsonArray(Clients.Select(client => (JsonNode?)JsonValue.Create(client.Id.ToString())).ToArray()));
+                return Ok(new JsonArray(Clients
+                    .Select(client => (JsonNode?)JsonValue.Create(client.Id.ToString(CultureInfo.InvariantCulture)))
+                    .ToArray()));
             case "client_get_groupid":
                 var owner = Clients.FirstOrDefault(client => client.Id == IntOf(body["client_id"]));
-                return owner is null ? Fault(NotFoundCode) : Ok(owner.GroupId.ToString());
+                return owner is null ? Fault(NotFoundCode) : Ok(owner.GroupId.ToString(CultureInfo.InvariantCulture));
             case "client_templates_get_all":
                 return Ok(new JsonArray(Templates.Select(Template).ToArray()));
             case "client_add":
@@ -251,12 +397,29 @@ internal sealed class FakeIspConfigPanel : HttpMessageHandler
         }
     }
 
+    /// <summary>
+    /// Answers <c>client_get_by_username</c>: the login's row, or the fault for a login nobody holds.
+    /// </summary>
+    /// <param name="username">The login's user name.</param>
+    /// <returns>The envelope.</returns>
+    private JsonObject LoginOrFault(string username)
+    {
+        if (username == ClientlessLogin)
+        {
+            return LoginRow(username, null);
+        }
+
+        var client = Find(username);
+        return client is null ? Fault(NotFoundCode) : LoginRow(username, client);
+    }
+
     /// <summary>Signs a remote user in.</summary>
     /// <param name="body">The request body.</param>
     /// <returns>The envelope with the session id, or the fault of a refused sign in.</returns>
     private JsonObject Login(JsonObject body)
     {
-        if (body["username"]?.GetValue<string>() != RemoteUser || body["password"]?.GetValue<string>() != RemoteSecret)
+        var wrongUser = body["username"]?.GetValue<string>() != RemoteUser;
+        if (wrongUser || body["password"]?.GetValue<string>() != RemoteSecret)
         {
             return Fault(LoginFailedCode);
         }
@@ -265,47 +428,6 @@ internal sealed class FakeIspConfigPanel : HttpMessageHandler
         _sessions.Add(id);
         SessionsOpened++;
         return Ok(id);
-    }
-
-    /// <summary>Reads a number that was sent as a number or as text.</summary>
-    /// <param name="node">The node.</param>
-    /// <returns>The number, or 0.</returns>
-    private static int IntOf(JsonNode? node)
-    {
-        return node is null ? 0 : int.Parse(node.ToString(), System.Globalization.CultureInfo.InvariantCulture);
-    }
-
-    /// <summary>Builds the record of a client, every value as text.</summary>
-    /// <param name="client">The client.</param>
-    /// <returns>The envelope with the record, or the fault for a client that is not there.</returns>
-    private static JsonObject ClientOrFault(FakeClient? client)
-    {
-        if (client is null)
-        {
-            return Fault(NotFoundCode);
-        }
-
-        return Ok(new JsonObject
-        {
-            ["client_id"] = client.Id.ToString(),
-            ["username"] = client.Username,
-            ["locked"] = client.Locked ? "y" : "n",
-            ["template_master"] = client.PackageId.ToString(),
-            ["default_webserver"] = client.WebServerId.ToString(),
-        });
-    }
-
-    /// <summary>Builds the record of a template, every value as text.</summary>
-    /// <param name="template">The template.</param>
-    /// <returns>The record.</returns>
-    private static JsonNode? Template(FakeTemplate template)
-    {
-        return new JsonObject
-        {
-            ["template_id"] = template.Id.ToString(),
-            ["template_name"] = template.Name,
-            ["template_type"] = template.Type,
-        };
     }
 
     /// <summary>Adds a client from the fields of a write.</summary>
@@ -322,7 +444,7 @@ internal sealed class FakeIspConfigPanel : HttpMessageHandler
 
         var client = AddClient(username, template, false, null);
         client.Password = fields?["password"]?.GetValue<string>() ?? string.Empty;
-        return Ok(client.Id.ToString());
+        return Ok(client.Id.ToString(CultureInfo.InvariantCulture));
     }
 
     /// <summary>Changes fields of a client.</summary>
@@ -369,7 +491,9 @@ internal sealed class FakeIspConfigPanel : HttpMessageHandler
         var owner = Clients.FirstOrDefault(client => client.GroupId == group);
         var rows = owner is null
             ? Array.Empty<JsonNode?>()
-            : owner.Domains.Select(domain => (JsonNode?)new JsonObject { ["domain"] = domain, ["type"] = "vhost" }).ToArray();
+            : owner.Domains
+                .Select(domain => (JsonNode?)new JsonObject { ["domain"] = domain, ["type"] = "vhost" })
+                .ToArray();
         return Ok(new JsonArray(rows));
     }
 
@@ -386,19 +510,14 @@ internal sealed class FakeIspConfigPanel : HttpMessageHandler
         }
 
         var domain = fields?["domain"]?.GetValue<string>();
-        if (domain is null || Clients.Any(candidate => candidate.Domains.Contains(domain)) || IntOf(fields?["server_id"]) != client.WebServerId)
+        if (domain is null
+            || Clients.Any(candidate => candidate.Domains.Contains(domain))
+            || IntOf(fields?["server_id"]) != client.WebServerId)
         {
             return Fault(InvalidCode);
         }
 
         client.Domains.Add(domain);
         return Ok("900");
-    }
-
-    /// <summary>Gives the fake's own denial for a function, so a test can make the remote user lose a permission.</summary>
-    /// <param name="method">The function name.</param>
-    public void Deny(string method)
-    {
-        FaultFor[method] = DeniedCode;
     }
 }

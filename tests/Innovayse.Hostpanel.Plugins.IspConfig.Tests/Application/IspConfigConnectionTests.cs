@@ -7,7 +7,10 @@ using Microsoft.Extensions.Configuration;
 
 namespace Innovayse.Hostpanel.Plugins.IspConfig.Tests.Application;
 
-/// <summary>The connection test: it answers for every server, never throws for a panel that cannot be reached, changes nothing and always signs out.</summary>
+/// <summary>
+/// The connection test: it answers for every server, never throws for a panel that cannot be reached, changes nothing
+/// and always signs out.
+/// </summary>
 public sealed class IspConfigConnectionTests
 {
     /// <summary>Gets the harness the test runs on.</summary>
@@ -18,10 +21,14 @@ public sealed class IspConfigConnectionTests
     /// <returns>The result.</returns>
     private Task<PanelConnectionTestResult> TestAsync(PanelServerConnection? server = null)
     {
-        return Harness.Provider.TestConnectionAsync(new PanelTestConnectionContext(server ?? ProviderHarness.Server()), CancellationToken.None);
+        var context = new PanelTestConnectionContext(server ?? ProviderHarness.Server());
+        return Harness.Provider.TestConnectionAsync(context, CancellationToken.None);
     }
 
-    /// <summary>A reachable panel with accepted credentials connects, reports its client count and no version, and the session is signed out.</summary>
+    /// <summary>
+    /// A reachable panel with accepted credentials connects, reports its client count and no version, and the session
+    /// is signed out.
+    /// </summary>
     [Fact]
     public async Task TestConnection_Reachable_ConnectsWithTheClientCount()
     {
@@ -43,7 +50,8 @@ public sealed class IspConfigConnectionTests
     {
         await TestAsync();
 
-        Assert.Equal(new[] { "login", "client_get_all", "logout" }, Harness.Panel.Calls.Select(call => call.Method).ToArray());
+        var methods = Harness.Panel.Calls.Select(call => call.Method).ToArray();
+        Assert.Equal(new[] { "login", "client_get_all", "logout" }, methods);
     }
 
     /// <summary>A server without a remote user or password is not configured, and nothing is sent.</summary>
@@ -70,7 +78,10 @@ public sealed class IspConfigConnectionTests
         Assert.Equal(PanelConnectionOutcome.AuthenticationFailed, result.Outcome);
     }
 
-    /// <summary>A remote user that signs in but may not list clients is a failed authentication, and the session is still signed out.</summary>
+    /// <summary>
+    /// A remote user that signs in but may not list clients is a failed authentication, and the session is still
+    /// signed out.
+    /// </summary>
     [Fact]
     public async Task TestConnection_NoPermissionToListClients_IsAuthenticationFailed()
     {
@@ -93,7 +104,10 @@ public sealed class IspConfigConnectionTests
         Assert.Equal(PanelConnectionOutcome.AuthenticationFailed, result.Outcome);
     }
 
-    /// <summary>A server error, a page that is not the API, an unknown fault and a failure after the sign in are all unreachable, and the session is signed out.</summary>
+    /// <summary>
+    /// A server error, a page that is not the API, an unknown fault and a failure after the sign in are all
+    /// unreachable, and the session is signed out.
+    /// </summary>
     /// <param name="scenario">Which failure to stage.</param>
     [Theory]
     [InlineData("server-error")]
@@ -125,18 +139,44 @@ public sealed class IspConfigConnectionTests
         Assert.Equal(0, Harness.Panel.OpenSessions);
     }
 
-    /// <summary>A panel that cannot be reached at all is unreachable, not an exception, and the log holds no address or secret.</summary>
+    /// <summary>
+    /// A panel that cannot be reached at all is unreachable, not an exception, and the log holds no address or secret.
+    /// </summary>
     [Fact]
     public async Task TestConnection_ConnectionRefused_IsUnreachable()
     {
         var log = new RecordingLogger<IspConfigProvisioningProvider>();
-        var provider = new IspConfigProvisioningProvider(new ConfigurationBuilder().Build(), log, new FakePanelTransport(new UnreachablePanel()));
+        var transport = new FakePanelTransport(new UnreachablePanel());
+        var provider = new IspConfigProvisioningProvider(new ConfigurationBuilder().Build(), log, transport);
 
-        var result = await provider.TestConnectionAsync(new PanelTestConnectionContext(ProviderHarness.Server()), CancellationToken.None);
+        var result = await provider.TestConnectionAsync(
+            new PanelTestConnectionContext(ProviderHarness.Server()),
+            CancellationToken.None);
 
         Assert.Equal(PanelConnectionOutcome.Unreachable, result.Outcome);
         Assert.All(log.Lines, line => Assert.DoesNotContain(ProviderHarness.Hostname, line, StringComparison.Ordinal));
-        Assert.All(log.Lines, line => Assert.DoesNotContain(FakeIspConfigPanel.RemoteSecret, line, StringComparison.Ordinal));
+        Assert.All(
+            log.Lines,
+            line => Assert.DoesNotContain(FakeIspConfigPanel.RemoteSecret, line, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// A panel that never sends its headers is unreachable too, not an exception: the timed out failure is told apart
+    /// from a cancellation by the caller's own token.
+    /// </summary>
+    [Fact]
+    public async Task TestConnection_HeadersNeverArrive_IsUnreachable()
+    {
+        var log = new RecordingLogger<IspConfigProvisioningProvider>();
+        var transport = new FakePanelTransport(new TimedOutPanel());
+        var provider = new IspConfigProvisioningProvider(new ConfigurationBuilder().Build(), log, transport);
+
+        var result = await provider.TestConnectionAsync(
+            new PanelTestConnectionContext(ProviderHarness.Server()),
+            CancellationToken.None);
+
+        Assert.Equal(PanelConnectionOutcome.Unreachable, result.Outcome);
+        Assert.All(log.Lines, line => Assert.DoesNotContain(ProviderHarness.Hostname, line, StringComparison.Ordinal));
     }
 
     /// <summary>A cancelled test is a cancellation, not an unreachable panel.</summary>
@@ -147,6 +187,8 @@ public sealed class IspConfigConnectionTests
         await source.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => Harness.Provider.TestConnectionAsync(new PanelTestConnectionContext(ProviderHarness.Server()), source.Token));
+            () => Harness.Provider.TestConnectionAsync(
+                new PanelTestConnectionContext(ProviderHarness.Server()),
+                source.Token));
     }
 }

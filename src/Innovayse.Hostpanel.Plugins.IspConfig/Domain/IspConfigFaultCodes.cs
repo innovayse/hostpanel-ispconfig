@@ -3,10 +3,10 @@ using Innovayse.Hostpanel.Plugins.IspConfig.Domain.Enums;
 namespace Innovayse.Hostpanel.Plugins.IspConfig.Domain;
 
 /// <summary>
-/// Turns the <c>code</c> member of an ISPConfig answer into an <see cref="IspConfigFault"/>. Only the code is read, never
-/// the <c>message</c>: the message is free text that can echo a user name, a domain or a password, so it decides nothing and
-/// is never logged. The codes are an assumption about the panel (see the README) and a code not listed here is
-/// <see cref="IspConfigFault.Unrecognised"/>.
+/// Turns the <c>code</c> member of an ISPConfig answer into an <see cref="IspConfigFault"/>. Only the code is read,
+/// never the <c>message</c>: the message is free text that can echo a user name, a domain or a password, so it decides
+/// nothing and is never logged. A code not listed here (<c>no_group_found</c> and <c>error_user_too_many_logins</c>
+/// among them, see the README) is <see cref="IspConfigFault.Unrecognised"/>.
 /// </summary>
 public static class IspConfigFaultCodes
 {
@@ -27,7 +27,9 @@ public static class IspConfigFaultCodes
 
     /// <summary>Reads a code.</summary>
     /// <param name="code">The <c>code</c> member of the answer, or <see langword="null"/> when it had none.</param>
-    /// <returns>The fault the code stands for; <see cref="IspConfigFault.Unrecognised"/> for a missing or unknown code.</returns>
+    /// <returns>
+    /// The fault the code stands for; <see cref="IspConfigFault.Unrecognised"/> for a missing or unknown code.
+    /// </returns>
     public static IspConfigFault Classify(string? code)
     {
         return code switch

@@ -6,6 +6,14 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A client is now read in two calls. `client_get_by_username` answers the `sys_user` row of the login, so the plugin takes only the client number from it and reads the client record with `client_get`. Before, the lock state, the main template and the web server of every client were read from a row that does not hold them.
+- A timeout the caller did not ask for is a `TimedOut` failure instead of a cancellation, and the body deadline and the sign out limit run on an injected clock.
+- An answer that does not come from the configured scheme, host and port is refused before its body is read (`UnexpectedHost`).
+- Only `HttpRequestException` and `IOException` are reported as a transport failure, and no failure carries an inner exception.
+- The README states the self signed certificate limit of the SDK transport and which fault codes throw.
+
 ## [1.0.0] - 2026-11-12
 
 ### Added

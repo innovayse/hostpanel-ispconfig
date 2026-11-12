@@ -22,13 +22,20 @@ Every operation opens one session on the server (`login`) and ends it (`logout`)
 cancellation. The sign out runs on its own ten second limit, so a cancelled call still releases its session, and a sign out
 that fails never hides the outcome of the work.
 
+A client is found in two calls, because `client_get_by_username` answers the `sys_user` row of the login, not the client:
+the plugin takes only the client number from that row and reads the client record (lock state, main template, web server)
+with `client_get`. A login that belongs to no client, such as the panel's own administrator, has client number 0 and is
+treated as no client. Both limits run on the injected clock: the sign out limit, and a 60 second limit on reading the body
+of an answer, counted from the moment the headers arrived. A body that stops arriving ends as a `TimedOut` failure, not a
+cancellation, unless the caller cancelled.
+
 | Host operation | ISPConfig remote function | Notes |
 |---|---|---|
-| Create account | `client_get_by_username`, `client_templates_get_all`, `client_add`, `client_get`, `sites_web_domain_add` | The user name, password, domain, package, e-mail address and client name are checked first. A client that already holds the user name is answered `AlreadyApplied` with its domain and is never created again; one that has no site (a create that stopped half way) gets its site and is then answered `AlreadyApplied`. The package is looked at only when the client is new, so a package that has left the list cannot turn a repeat into a refusal. A client without a usable e-mail address is refused, because an invented address would be put on a real account. If the site is refused, the client this very call made is deleted again. |
-| Suspend, unsuspend | `client_get_by_username`, `client_update` with `locked` | The state is read first and written only when it differs. A refused write is followed by a second read: if the state is reached, the answer is `AlreadyApplied`. |
-| Terminate | `client_get_by_username`, `client_delete_everything` | A client that is gone is `AlreadyApplied`, also when the delete is refused and a read then finds nothing. A refused delete of a client that is still there is `Refused`. |
-| Change package | `client_get_by_username`, `client_templates_get_all`, `client_update` with `template_master` | Only main templates count. A client already on the package is `AlreadyApplied`. |
-| Change password | `client_get_by_username`, `client_update` with `password` | |
+| Create account | `client_get_by_username`, `client_get`, `client_templates_get_all`, `client_add`, `sites_web_domain_add` | The user name, password, domain, package, e-mail address and client name are checked first. A client that already holds the user name is answered `AlreadyApplied` with its domain and is never created again; one that has no site (a create that stopped half way) gets its site and is then answered `AlreadyApplied`. The package is looked at only when the client is new, so a package that has left the list cannot turn a repeat into a refusal. A client without a usable e-mail address is refused, because an invented address would be put on a real account. If the site is refused, the client this very call made is deleted again. |
+| Suspend, unsuspend | `client_get_by_username`, `client_get`, `client_update` with `locked` | The state is read first and written only when it differs. A refused write is followed by a second read: if the state is reached, the answer is `AlreadyApplied`. |
+| Terminate | `client_get_by_username`, `client_get`, `client_delete_everything` | A client that is gone is `AlreadyApplied`, also when the delete is refused and a read then finds nothing. A refused delete of a client that is still there is `Refused`. |
+| Change package | `client_get_by_username`, `client_get`, `client_templates_get_all`, `client_update` with `template_master` | Only main templates count. A client already on the package is `AlreadyApplied`. |
+| Change password | `client_get_by_username`, `client_get`, `client_update` with `password` | |
 | Single sign on | none | `NotSupported`: ISPConfig's remote API has no function that issues a sign in link. Nothing is sent. |
 | Usage | none | `NotSupported`: no usage reading of the remote API is relied on. Nothing is sent. |
 | Test connection | `login`, `client_get_all`, `logout` | Never throws for a panel that cannot be reached. The version is not reported. |
@@ -54,9 +61,30 @@ its input and from the `code` of the panel's answer, never from the panel's `mes
 - A server with no remote user, no password or an unusable address or port throws `IspConfigNotConfiguredException`; a sign in
   the panel refuses, or HTTP 401 or 403, throws `IspConfigAccessRejectedException`. Neither is a refusal for one account. The
   connection test reports them as `NotConfigured` and `AuthenticationFailed`.
-- Everything else that leaves the outcome open (the panel cannot be reached, answers an HTTP error, answers something that is
-  not its remote API, is too long, or answers a code the plugin does not know) throws `IspConfigApiException`, so the host
-  retries. The message names the kind of failure and the HTTP status and nothing of the answer.
+- Everything else that leaves the outcome open (the panel cannot be reached or the connection breaks, the headers or the body
+  do not arrive in time, the answer comes from another scheme, host or port, the panel answers an HTTP error or something
+  that is not its remote API, the answer is too long, or the panel answers a code the plugin does not know) throws
+  `IspConfigApiException`, so the host retries. Its `Failure` is `Transport`, `TimedOut`, `UnexpectedHost`, `HttpStatus`,
+  `NotAnApiReply`, `ReplyTooLarge`, `UnrecognisedFault` or `Inconsistent`. The message names the kind of failure and the
+  HTTP status and nothing of the answer, and the exception has no inner exception, because the fault behind it can name the
+  address.
+
+Only `HttpRequestException` and `IOException` count as a transport failure. A cancellation the caller did not ask for (the
+transport's own timeout) is `TimedOut`; one the caller asked for passes through as a cancellation. Any other exception is a
+defect and is not caught.
+
+### Fault codes
+
+The plugin acts on five codes only: `ok`, `permission_denied`, `login_failed`, `no_client_found` and
+`data_processing_error`. Every other code throws `IspConfigApiException` with `UnrecognisedFault`, and the host retries.
+The ISPConfig source raises, among others:
+
+- `no_group_found` from `client_get_groupid`, for a client that has no group. Listing the domains of that client throws.
+- `error_user_too_many_logins`, `user_regex_error` and `password_length_error` from the client login function. The plugin
+  does not call that function, so it does not expect them, and one would throw.
+- `session_does_not_exist`, `session_id_empty`, `maintenance_mode`, `database_error`, `login_username_empty`,
+  `login_password_empty` and `client_login_failed` from the remote API's core. An expired session or a panel in maintenance
+  throws, so the host retries later.
 
 ## Credentials
 
@@ -87,8 +115,11 @@ server before the first release:
   write that names a client the panel does not hold) and `data_processing_error` (a write the validation rejects). Any other
   code throws. If the panel answers a missing client with another code, every operation on a missing account throws instead of
   answering `NotFound`.
-- `client_get_by_username` and `client_get` answer a client record, and `false`, `null`, an empty list or an empty text for a
-  client that does not exist. Numbers arrive as text or as JSON numbers; both are read.
+- `client_get_by_username` answers the `sys_user` row of the login (it holds `client_id` and the login's own columns, and
+  none of the client's `locked`, `template_master` or `default_webserver`), as the ISPConfig source shows
+  (`remote.d/client.inc.php`). `client_get` answers the client record with those fields. For a user name or a number the panel
+  does not hold, either function answers `no_client_found`, or `false`, `null`, an empty list or an empty text, and the
+  plugin reads all of these as no client. Numbers arrive as text or as JSON numbers; both are read.
 - `client_get_all` answers a list of client numbers.
 - `client_templates_get_all` answers a list of records with `template_id`, `template_name` and `template_type` (`m` for a
   main template, `a` for an additional one).
@@ -107,6 +138,15 @@ server before the first release:
 - ISPConfig keeps the number of a template on a client, not its name. A package change therefore reads the template list to
   turn the name into a number before it compares, so a repeat after the template was deleted from the list cannot be told
   apart from a request for an unknown package, and is answered `PackageUnknown`.
+
+## Self signed certificates
+
+The plugin reaches the panel only through the `HttpClient` that the host's `IPanelTransport` creates, and that client
+validates the server certificate against the system trust store. The SDK transport offers no setting that accepts a self
+signed certificate or pins one, and the plugin never builds a client of its own to work around that. ISPConfig installs with
+a self signed certificate by default, so a panel must serve a certificate that the host trusts (for example one from a public
+authority) until the SDK transport can trust a certificate per server. That is a need of SDK 3.7.0. Plain HTTP works when the
+server's SSL setting is off, but it sends the remote user's password in clear text and is for tests only.
 
 ## Gaps in the host
 

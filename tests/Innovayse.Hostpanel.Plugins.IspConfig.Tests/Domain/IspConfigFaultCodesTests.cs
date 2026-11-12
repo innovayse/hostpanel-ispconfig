@@ -3,7 +3,9 @@ using Innovayse.Hostpanel.Plugins.IspConfig.Domain.Enums;
 
 namespace Innovayse.Hostpanel.Plugins.IspConfig.Tests.Domain;
 
-/// <summary>What the code of an answer says: only listed codes are acted on, and the sentence of the answer plays no part.</summary>
+/// <summary>
+/// What the code of an answer says: only listed codes are acted on, and the sentence of the answer plays no part.
+/// </summary>
 public sealed class IspConfigFaultCodesTests
 {
     /// <summary>Each listed code reads as its fault.</summary>
@@ -20,7 +22,9 @@ public sealed class IspConfigFaultCodesTests
         Assert.Equal(expected, IspConfigFaultCodes.Classify(code));
     }
 
-    /// <summary>A missing, empty, unknown or differently cased code is not recognised, so the call throws instead of guessing.</summary>
+    /// <summary>
+    /// A missing, empty, unknown or differently cased code is not recognised, so the call throws instead of guessing.
+    /// </summary>
     /// <param name="code">The code.</param>
     [Theory]
     [InlineData(null)]

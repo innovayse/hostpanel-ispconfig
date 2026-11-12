@@ -3,7 +3,9 @@ using System.Text.Json;
 
 namespace Innovayse.Hostpanel.Plugins.IspConfig.Infrastructure;
 
-/// <summary>Reads the loose values of the ISPConfig JSON server, which prints database values as numbers or as text.</summary>
+/// <summary>
+/// Reads the loose values of the ISPConfig JSON server, which prints database values as numbers or as text.
+/// </summary>
 internal static class IspConfigJson
 {
     /// <summary>Reads a whole number that is written as a JSON number or as a JSON text.</summary>
@@ -27,7 +29,9 @@ internal static class IspConfigJson
     /// <summary>Reads a whole number that is written as text.</summary>
     /// <param name="text">The text, or <see langword="null"/>.</param>
     /// <param name="number">The number, set when the text is a whole number that fits.</param>
-    /// <returns><see langword="true"/> when the text is a whole number without a sign or a fraction.</returns>
+    /// <returns>
+    /// <see langword="true"/> when the text is a whole number without a sign or a fraction.
+    /// </returns>
     public static bool TryReadNumber(string? text, out int number)
     {
         return int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out number);
@@ -38,6 +42,12 @@ internal static class IspConfigJson
     /// <returns>The text, or <see langword="null"/> when the value is not a non-empty text.</returns>
     public static string? ReadText(JsonElement element)
     {
-        return element.ValueKind == JsonValueKind.String && !string.IsNullOrEmpty(element.GetString()) ? element.GetString() : null;
+        if (element.ValueKind != JsonValueKind.String)
+        {
+            return null;
+        }
+
+        var text = element.GetString();
+        return string.IsNullOrEmpty(text) ? null : text;
     }
 }
