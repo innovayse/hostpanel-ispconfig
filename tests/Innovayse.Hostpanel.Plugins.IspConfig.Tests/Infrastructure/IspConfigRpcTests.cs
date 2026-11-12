@@ -118,18 +118,60 @@ public sealed class IspConfigRpcTests
         Assert.Equal(1, handler.Requests);
     }
 
-    /// <summary>The code of the envelope becomes the fault and the value is passed on.</summary>
+    /// <summary>
+    /// A fault is answered with the code <c>remote_fault</c> and its text, and the text places it, as the panel's JSON
+    /// server gives no other sign of which fault it was.
+    /// </summary>
     [Fact]
-    public async Task Call_ReadsTheCodeAndTheValue()
+    public async Task Call_RemoteFault_IsPlacedByTheMessage()
     {
         using var rpc = Build(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = new StringContent("{\"code\":\"no_client_found\",\"message\":\"nobody\",\"response\":false}"),
+            Content = new StringContent(
+                "{\"code\":\"remote_fault\",\"message\":\"There is no user account for this user name.\","
+                + "\"response\":false}"),
         }));
 
-        var envelope = await rpc.CallAsync(IspConfigMethods.ClientGet, Arguments(), CancellationToken.None);
+        var envelope = await rpc.CallAsync(IspConfigMethods.ClientGetByUsername, Arguments(), CancellationToken.None);
 
         Assert.Equal(IspConfigFault.NotFound, envelope.Fault);
+    }
+
+    /// <summary>
+    /// A fault's own code in the place of <c>remote_fault</c> is not what the panel sends, so it is not acted on, even
+    /// when the message is a known one.
+    /// </summary>
+    [Fact]
+    public async Task Call_FaultOwnCodeInTheCode_IsUnrecognised()
+    {
+        using var rpc = Build(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(
+                "{\"code\":\"no_client_found\",\"message\":\"There is no user account for this user name.\","
+                + "\"response\":false}"),
+        }));
+
+        var envelope = await rpc.CallAsync(IspConfigMethods.ClientGetByUsername, Arguments(), CancellationToken.None);
+
+        Assert.Equal(IspConfigFault.Unrecognised, envelope.Fault);
+    }
+
+    /// <summary>The text of a fault is compared and never kept: nothing of it is in the envelope or the log.</summary>
+    [Fact]
+    public async Task Call_FaultMessage_IsNotKeptOrLogged()
+    {
+        using var rpc = Build(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(
+                "{\"code\":\"remote_fault\",\"message\":\"Failed for " + Secret + " on acme01<br />\","
+                + "\"response\":false}"),
+        }));
+
+        var envelope = await rpc.CallAsync(IspConfigMethods.ClientAdd, Arguments(), CancellationToken.None);
+
+        Assert.Equal(IspConfigFault.Invalid, envelope.Fault);
+        Assert.DoesNotContain(Secret, envelope.ToString(), StringComparison.Ordinal);
+        Assert.All(Log.Lines, line => Assert.DoesNotContain(Secret, line, StringComparison.Ordinal));
     }
 
     /// <summary>HTTP 401 and 403 are a refusal of access, which is a wrong server setting.</summary>
@@ -179,7 +221,8 @@ public sealed class IspConfigRpcTests
     }
 
     /// <summary>
-    /// A page that is not JSON, JSON without a code, a JSON null and a code that is not text are not the remote API.
+    /// A page that is not JSON, JSON without a code, a JSON null, and a code or a message that is not text are not the
+    /// remote API.
     /// </summary>
     /// <param name="body">The body.</param>
     [Theory]
@@ -189,6 +232,7 @@ public sealed class IspConfigRpcTests
     [InlineData("null")]
     [InlineData("[1,2]")]
     [InlineData("{\"code\":7,\"response\":1}")]
+    [InlineData("{\"code\":\"ok\",\"message\":7,\"response\":1}")]
     public async Task Call_NotAnEnvelope_Throws(string body)
     {
         using var rpc = Build(Announced(Encoding.UTF8.GetBytes(body)));

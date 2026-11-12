@@ -41,43 +41,75 @@ cancellation, unless the caller cancelled.
 | Test connection | `login`, `client_get_all`, `logout` | Never throws for a panel that cannot be reached. The version is not reported. |
 | List accounts | `client_get_all`, `client_templates_get_all`, `client_get` | Pages of 50 in client number order; the cursor is the number of the last client of the page. A client that vanished since the listing is left out. The domain is not read, so it is reported as unknown. |
 
-Every call is one `POST` of a JSON body to `/remote/json.php?<function>`. The query string is the function name and nothing
-else, so no password, session id or account name is ever in an address. The members of a body are written in the order of the
-PHP function's signature, because the panel's JSON server hands them to the function by position. All calls go through the
-host's `IPanelTransport`; the plugin never creates its own `HttpClient`. An answer is read through a size cap of 8 MiB, by its
-announced length and while it is read.
+Every call is one `POST` of a JSON body to `/remote/json.php?<function>`. The query string is the function name and
+nothing else, so no password, session id or account name is ever in an address. The members of a body carry the names of
+the PHP function's parameters (`session_id` first), because the panel's JSON server reads each parameter of the function
+from the body by its name; the order of the members does not matter, and a parameter that is missing reaches the
+function as null. All calls go through the host's `IPanelTransport`; the plugin never creates its own `HttpClient`. An
+answer is read through a size cap of 8 MiB, by its announced length and while it is read.
 
 ### Outcomes
 
-A refusal is an outcome only when the panel clearly and finally refused. Refusal reasons come from the plugin's own checks of
-its input and from the `code` of the panel's answer, never from the panel's `message`, which can echo what the caller sent.
+A refusal is an outcome only when the panel clearly and finally refused. Refusal reasons come from the plugin's own
+checks of its input and from the kind of fault the panel reports. The panel's JSON server gives every fault the code
+`remote_fault` and the text of the fault in `message` (see Faults below), so the plugin places a fault only by the fixed
+texts of the panel's source and never by the rest of a text that can echo what the caller sent. A text it does not know
+is not a refusal.
 
 - Input the panel would misread is refused before any request: control characters, lone surrogates, U+FFFE and U+FFFF in a
   user name, password, domain, package, e-mail address or client name, and values of the wrong shape, each with its reason
   (`UsernameInvalid`, `PasswordRejected`, `DomainInvalid`, `PackageUnknown`, and `Other` for the e-mail address and the name).
-- `permission_denied` for a function is `AccessDenied`: the remote user is valid but may not call it.
-- `data_processing_error` (the panel's validation) is `PasswordRejected` for a password change, `PackageUnknown` for a package
+- A function the remote user may not call is `AccessDenied`: the remote user is valid but may not call it.
+- A write the panel's validation rejects is `PasswordRejected` for a password change, `PackageUnknown` for a package
   change and `Other` for everything else, because a write that changes many fields cannot say which one was refused.
 - A server with no remote user, no password or an unusable address or port throws `IspConfigNotConfiguredException`; a sign in
   the panel refuses, or HTTP 401 or 403, throws `IspConfigAccessRejectedException`. Neither is a refusal for one account. The
   connection test reports them as `NotConfigured` and `AuthenticationFailed`.
-- Everything else that leaves the outcome open (the panel cannot be reached or the connection breaks, the headers or the body
-  do not arrive in time, the answer comes from another scheme, host or port, the panel answers an HTTP error or something
-  that is not its remote API, the answer is too long, or the panel answers a code the plugin does not know) throws
-  `IspConfigApiException`, so the host retries. Its `Failure` is `Transport`, `TimedOut`, `UnexpectedHost`, `HttpStatus`,
-  `NotAnApiReply`, `ReplyTooLarge`, `UnrecognisedFault` or `Inconsistent`. The message names the kind of failure and the
-  HTTP status and nothing of the answer, and the exception has no inner exception, because the fault behind it can name the
-  address.
+- Everything else that leaves the outcome open (the panel cannot be reached or the connection breaks, the headers or the
+  body do not arrive in time, the answer comes from another scheme, host or port, the panel answers an HTTP error or
+  something that is not its remote API, the answer is too long, or the panel answers a fault the plugin does not know)
+  throws `IspConfigApiException`, so the host retries. Its `Failure` is `Transport`, `TimedOut`, `UnexpectedHost`,
+  `HttpStatus`, `NotAnApiReply`, `ReplyTooLarge`, `UnrecognisedFault` or `Inconsistent`. The message names the kind of
+  failure and the HTTP status and nothing of the answer, and the exception has no inner exception, because the fault
+  behind it can name the address.
 
 Only `HttpRequestException` and `IOException` count as a transport failure. A cancellation the caller did not ask for (the
 transport's own timeout) is `TimedOut`; one the caller asked for passes through as a cancellation. Any other exception is a
 defect and is not caught.
 
-### Fault codes
+### Faults
 
-The plugin acts on five codes only: `ok`, `permission_denied`, `login_failed`, `no_client_found` and
-`data_processing_error`. Every other code throws `IspConfigApiException` with `UnrecognisedFault`, and the host retries.
-The ISPConfig source raises, among others:
+The remote functions of ISPConfig report a refusal by raising a fault with a code of its own, such as `no_client_found`.
+The panel's JSON server (`json_handler.inc.php`) drops that code and has done so since it was written: it answers every
+fault as `{"code": "remote_fault", "message": "<text of the fault>", "response": false}`. The text is the only sign of
+which fault it was. The plugin reads `ok` as a call that ran, `remote_fault` as a fault to place by its text, and any
+other code (`invalid_method`, `invalid_data`) as a fault it cannot place. It places four kinds of text, all taken from
+the ISPConfig 3.2 source:
+
+- `You do not have the permissions to access this function.`: the remote user may not call the function
+  (`AccessDenied`).
+- `The login failed. Username or password wrong.` and `The login is not allowed from <address>` (the address follows):
+  the sign in is refused, which throws `IspConfigAccessRejectedException`.
+- `There is no user account for this user name.`, raised by `client_get_by_username`: no login of that name, so no
+  client.
+- A report of the panel's validation: every line of it is closed by `<br />`, so a text whose last line is closed that
+  way is a write the panel rejected (the refusal reasons above).
+
+Every other text throws `IspConfigApiException` with `UnrecognisedFault`, and the host retries. The sentences are
+compared exactly and the text is never kept, logged or put in an exception, because it can echo what the caller sent.
+
+### A repeated create
+
+`client_add` for a user name that a login already holds is rejected by the panel and nothing is written: the client form
+checks that the user name is unique and `klientadd` adds a check of `sys_user`, so the last line of the report is
+`Duplicate username<br />`. The check covers every login, also one that belongs to no client, such as the panel's own
+administrator. The plugin does not depend on that answer to make a repeat safe. It looks the user name up first and
+answers `AlreadyApplied` for a client it finds, finishing a client that has no site. The rejection is met only when the
+lookup found no client: a concurrent create won in between, or the user name belongs to a login without a client. The
+plugin then looks the user name up once more, answers from the client it finds, and otherwise refuses with `Other`.
+
+Other faults the ISPConfig source raises are named below by their own codes, which the JSON server does not send. The
+plugin does not place them, so each throws:
 
 - `no_group_found` from `client_get_groupid`, for a client that has no group. Listing the domains of that client throws.
 - `error_user_too_many_logins`, `user_regex_error` and `password_length_error` from the client login function. The plugin
@@ -95,7 +127,8 @@ when the server's SSL setting is on.
 
 The remote user needs these functions: `client_get_by_username`, `client_get`, `client_get_all`, `client_get_groupid`,
 `client_templates_get_all`, `client_add`, `client_update`, `client_delete_everything`, `sites_web_domain_get` and
-`sites_web_domain_add`.
+`sites_web_domain_add`. The panel checks `client_get_groupid` against the permission `client_get_id`
+(`remote.d/client.inc.php`), so the remote user needs `client_get_id` as well.
 
 ## Settings
 
@@ -103,23 +136,24 @@ None. Everything the plugin needs arrives with the server.
 
 ## Assumptions to verify against a real ISPConfig
 
-The tests run against a fake panel written from the ISPConfig documentation, not against a real one. Check these on a test
-server before the first release:
+The tests run against a fake panel written from the ISPConfig 3.2 source, not against a real one. What the source
+settles is stated above (faults, a repeated create, argument names, the permission of `client_get_groupid`). Check the
+rest on a test server before the first release:
 
 - ISPConfig's remote API has no function that issues a sign in link and none that reports a client's usage in a form the
   plugin relies on, which is why single sign on and usage answer `NotSupported`.
-- The answer of every function is the envelope `{"code": "...", "message": "...", "response": ...}`, `code` is `ok` for a call
-  that ran, and a body that carries the arguments by name is handed to the PHP function by position, in the order the plugin
-  writes them (the order of the documented signatures, `session_id` first).
-- The fault codes the plugin acts on: `login_failed` (a refused sign in), `permission_denied`, `no_client_found` (a lookup or a
-  write that names a client the panel does not hold) and `data_processing_error` (a write the validation rejects). Any other
-  code throws. If the panel answers a missing client with another code, every operation on a missing account throws instead of
-  answering `NotFound`.
-- `client_get_by_username` answers the `sys_user` row of the login (it holds `client_id` and the login's own columns, and
-  none of the client's `locked`, `template_master` or `default_webserver`), as the ISPConfig source shows
-  (`remote.d/client.inc.php`). `client_get` answers the client record with those fields. For a user name or a number the panel
-  does not hold, either function answers `no_client_found`, or `false`, `null`, an empty list or an empty text, and the
-  plugin reads all of these as no client. Numbers arrive as text or as JSON numbers; both are read.
+- The answer of every function is the envelope `{"code": "...", "message": "...", "response": ...}`, and `code` is `ok`
+  for a call that ran.
+- The texts of Faults above are those of the 3.2 source. A panel of another release, or a patched one, may word them
+  differently, and its faults then throw instead of being answered. The text the create depends on is the one of a user
+  name that no login holds: if it differed, the create of a new account would throw, so check it first. Likewise, a
+  validation report whose lines are not closed by `<br />` would throw instead of being refused.
+- `client_get_by_username` answers the `sys_user` row of the login (it holds `client_id` and the login's own columns,
+  and none of the client's `locked`, `template_master` or `default_webserver`), as the ISPConfig source shows
+  (`remote.d/client.inc.php`). `client_get` answers the client record with those fields. For a user name the panel does
+  not hold, `client_get_by_username` raises the fault of Faults above; for a number the panel does not hold,
+  `client_get` raises nothing and answers an empty value. The plugin reads `false`, `null`, an empty list and an empty
+  text as no client. Numbers arrive as text or as JSON numbers; both are read.
 - `client_get_all` answers a list of client numbers.
 - `client_templates_get_all` answers a list of records with `template_id`, `template_name` and `template_type` (`m` for a
   main template, `a` for an additional one).

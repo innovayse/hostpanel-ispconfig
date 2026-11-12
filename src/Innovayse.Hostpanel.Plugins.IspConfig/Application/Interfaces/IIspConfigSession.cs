@@ -6,8 +6,8 @@ namespace Innovayse.Hostpanel.Plugins.IspConfig.Application.Interfaces;
 /// <summary>
 /// The calls the plugin makes to one ISPConfig server inside one signed in session, in the plugin's own terms. A clear
 /// and final refusal of the panel comes back as a refused result; a failure that leaves the outcome unknown (the panel
-/// could not be reached, answered something that is not its remote API, or answered a code the plugin does not know) is
-/// an <see cref="IspConfigApiException"/>. Disposing the session signs out; the sign out never throws.
+/// could not be reached, answered something that is not its remote API, or answered a fault the plugin does not know)
+/// is an <see cref="IspConfigApiException"/>. Disposing the session signs out; the sign out never throws.
 /// </summary>
 public interface IIspConfigSession : IAsyncDisposable
 {

@@ -541,9 +541,9 @@ public sealed class IspConfigSessionTests
     public async Task Writes_RejectedData_GiveTheReasonOfTheWrite()
     {
         var client = Harness.Panel.AddClient("acme01");
-        Harness.Panel.FaultFor["client_update"] = IspConfigFaultCodes.DataProcessingError;
-        Harness.Panel.FaultFor["client_add"] = IspConfigFaultCodes.DataProcessingError;
-        Harness.Panel.FaultFor["sites_web_domain_add"] = IspConfigFaultCodes.DataProcessingError;
+        Harness.Panel.FaultFor["client_update"] = "data_processing_error";
+        Harness.Panel.FaultFor["client_add"] = "data_processing_error";
+        Harness.Panel.FaultFor["sites_web_domain_add"] = "data_processing_error";
         var newClient = new IspConfigNewClient("acme02", "Sample-pass-9154", "Sample", "owner@example.test", 1);
         await using var session = await OpenAsync();
 
@@ -564,5 +564,45 @@ public sealed class IspConfigSessionTests
         Assert.Equal(PanelRefusalReason.Other, addedReason);
         Assert.True(site.TryGetRefusal(out var siteReason));
         Assert.Equal(PanelRefusalReason.Other, siteReason);
+    }
+
+    /// <summary>
+    /// A client add for a user name that a login already holds is answered by the panel with the two lines of its
+    /// validation, and the plugin reads that as a refusal: nothing is written and the holder is left as it was.
+    /// </summary>
+    /// <param name="username">The user name a login holds already.</param>
+    [Theory]
+    [InlineData("acme01")]
+    [InlineData(FakeIspConfigPanel.ClientlessLogin)]
+    public async Task AddClient_UsernameTaken_IsRefusedAndNothingIsWritten(string username)
+    {
+        var holder = Harness.Panel.AddClient("acme01", packageId: 2);
+        var newClient = new IspConfigNewClient(username, "Sample-pass-9154", "Sample", "owner@example.test", 1);
+        await using var session = await OpenAsync();
+
+        var added = await session.AddClientAsync(newClient, CancellationToken.None);
+
+        Assert.False(added.TryGet(out _, out var reason));
+        Assert.Equal(PanelRefusalReason.Other, reason);
+        Assert.Same(holder, Assert.Single(Harness.Panel.Clients));
+        Assert.Equal(2, holder.PackageId);
+        Assert.Equal("Initial-pass-2210", holder.Password);
+    }
+
+    /// <summary>
+    /// A client add whose fault the plugin cannot place is not a refusal: what the panel did is not known, so the call
+    /// throws and the retry decides.
+    /// </summary>
+    [Fact]
+    public async Task AddClient_FaultOfUnknownText_Throws()
+    {
+        Harness.Panel.FaultFor["client_add"] = "database_error";
+        var newClient = new IspConfigNewClient("acme02", "Sample-pass-9154", "Sample", "owner@example.test", 1);
+        await using var session = await OpenAsync();
+
+        var failure = await Assert.ThrowsAsync<IspConfigApiException>(
+            () => session.AddClientAsync(newClient, CancellationToken.None));
+
+        Assert.Equal(IspConfigFailure.UnrecognisedFault, failure.Failure);
     }
 }

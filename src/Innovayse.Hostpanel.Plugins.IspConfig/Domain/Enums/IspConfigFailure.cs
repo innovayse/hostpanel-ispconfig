@@ -12,7 +12,7 @@ public enum IspConfigFailure
     /// <summary>The server answered, but not with the JSON envelope of the ISPConfig remote API.</summary>
     NotAnApiReply = 3,
 
-    /// <summary>The answer carries a code this plugin does not know, so what happened is not known.</summary>
+    /// <summary>The answer carries a fault this plugin does not know, so what happened is not known.</summary>
     UnrecognisedFault = 4,
 
     /// <summary>The answer is longer than the size cap the plugin reads.</summary>

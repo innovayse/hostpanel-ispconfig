@@ -6,7 +6,7 @@ namespace Innovayse.Hostpanel.Plugins.IspConfig.Domain.Exceptions;
 /// <summary>
 /// A call to ISPConfig ended in a way that leaves the outcome unknown: the panel could not be reached, did not answer
 /// in time, answered an HTTP error or from another host, answered something that is not its remote API, or answered a
-/// code the plugin does not know. The host retries the operation. The message names the kind of failure and the HTTP
+/// fault the plugin does not know. The host retries the operation. The message names the kind of failure and the HTTP
 /// status and nothing else: no response body, no address, no credential, no session and no account name. The
 /// exception never carries an inner exception, because the fault behind it can name the address or an argument.
 /// </summary>

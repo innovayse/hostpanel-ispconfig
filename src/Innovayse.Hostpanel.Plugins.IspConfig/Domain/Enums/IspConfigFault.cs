@@ -1,7 +1,8 @@
 namespace Innovayse.Hostpanel.Plugins.IspConfig.Domain.Enums;
 
 /// <summary>
-/// What the <c>code</c> member of an ISPConfig answer says. The values start at 1 and 0 is not valid.
+/// What the <c>code</c> and <c>message</c> members of an ISPConfig answer say. The values start at 1 and 0 is not
+/// valid.
 /// </summary>
 public enum IspConfigFault
 {
@@ -21,7 +22,8 @@ public enum IspConfigFault
     Invalid = 5,
 
     /// <summary>
-    /// A code this plugin does not know. The outcome of the call is unknown, so it is raised and never answered.
+    /// A code or a message this plugin does not know. The outcome of the call is unknown, so it is raised and never
+    /// answered.
     /// </summary>
     Unrecognised = 6,
 }

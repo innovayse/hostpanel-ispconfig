@@ -71,7 +71,7 @@ internal sealed class IspConfigRpc : IDisposable
     /// <param name="method">The remote function, one of <see cref="IspConfigMethods"/>.</param>
     /// <param name="arguments">The arguments in the order of the function's signature, secrets included.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>What the answer's code says and the value it returned.</returns>
+    /// <returns>What the answer's code and message say and the value it returned.</returns>
     /// <exception cref="IspConfigAccessRejectedException">The server answered HTTP 401 or 403.</exception>
     /// <exception cref="IspConfigApiException">
     /// The request could not be sent, the headers or the body did not arrive in time, the answer came from another
@@ -269,6 +269,6 @@ internal sealed class IspConfigRpc : IDisposable
             throw new IspConfigApiException(IspConfigFailure.NotAnApiReply);
         }
 
-        return new IspConfigEnvelope(IspConfigFaultCodes.Classify(wire.Code), wire.Response);
+        return new IspConfigEnvelope(IspConfigFaultCodes.Classify(wire.Code, wire.Message), wire.Response);
     }
 }

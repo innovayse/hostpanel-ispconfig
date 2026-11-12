@@ -8,11 +8,29 @@ All notable changes to this plugin are documented here. The format follows
 
 ### Fixed
 
+- Faults are now read the way the ISPConfig JSON server sends them. The server gives every fault the code `remote_fault`
+  and drops the fault's own code, so the plugin placed none of them and every call that met one threw, among them the
+  lookup of a user name that no login holds, which a create of a new account starts with. A fault is now placed by its
+  fixed text in the ISPConfig source: the sentences of a refused function and of a refused sign in, the sentence of a
+  user name that no login holds, and a validation report whose lines are closed by `<br />`. Any other text still
+  throws.
+- A repeated create is settled against the ISPConfig source. `client_add` for a user name that a login already holds is
+  rejected with the validation report and writes nothing, also when the login belongs to no client, such as the panel's
+  own administrator. The create is answered from the client a second lookup finds, or refused with `Other` when there
+  is none. Tests cover a user name taken by a client and by a login without one.
+- The README no longer says that the JSON server hands arguments to the function by position, because it reads them by
+  name, and it now lists `client_get_id`, the permission the panel checks for `client_get_groupid`.
 - A client is now read in two calls. `client_get_by_username` answers the `sys_user` row of the login, so the plugin takes only the client number from it and reads the client record with `client_get`. Before, the lock state, the main template and the web server of every client were read from a row that does not hold them.
 - A timeout the caller did not ask for is a `TimedOut` failure instead of a cancellation, and the body deadline and the sign out limit run on an injected clock.
 - An answer that does not come from the configured scheme, host and port is refused before its body is read (`UnexpectedHost`).
 - Only `HttpRequestException` and `IOException` are reported as a transport failure, and no failure carries an inner exception.
 - The README states the self signed certificate limit of the SDK transport and which fault codes throw.
+
+### Changed
+
+- The `.editorconfig` holds only rules that apply to this repository. The StyleCop rules (no analyzer package is
+  referenced), the suppressions of rules the build never enables, the claim that `dotnet format` runs in CI and the
+  preference for primary constructors, which contradicted `rules/code-style.md`, are gone.
 
 ## [1.0.0] - 2026-11-12
 

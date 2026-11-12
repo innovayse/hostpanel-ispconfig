@@ -10,8 +10,10 @@ namespace Innovayse.Hostpanel.Plugins.IspConfig.Tests.Support;
 /// calls against a small state of clients, templates and sites, and records every request. It prints database values
 /// as text, the way the real panel does, and it answers an unknown or expired session with a fault.
 /// <c>client_get_by_username</c> answers the login's <c>sys_user</c> row, as the real function does, which names the
-/// client and holds none of the client's own fields; only <c>client_get</c> answers the client record. Tests change its
-/// state, force an HTTP status or a fault code for one function, stall one function, or lose the answer of a function
+/// client and holds none of the client's own fields; only <c>client_get</c> answers the client record, or <c>false</c>
+/// for a number it does not hold. Every fault is answered the way the panel's JSON server does it: the code
+/// <c>remote_fault</c> and the text of the fault in <c>message</c>, never the fault's own code. Tests change its
+/// state, force an HTTP status or a fault for one function, stall one function, or lose the answer of a function
 /// after it was carried out.
 /// </summary>
 internal sealed class FakeIspConfigPanel : HttpMessageHandler
@@ -34,20 +36,32 @@ internal sealed class FakeIspConfigPanel : HttpMessageHandler
     /// <summary>The code of a call that ran.</summary>
     private const string OkCode = "ok";
 
-    /// <summary>The code the fake answers for a client it does not hold.</summary>
+    /// <summary>The code the panel's JSON server gives every fault, whatever the fault's own code was.</summary>
+    private const string RemoteFaultCode = "remote_fault";
+
+    /// <summary>The fault the fake raises for a client it does not hold.</summary>
     private const string NotFoundCode = "no_client_found";
 
-    /// <summary>The code the fake answers for data its validation rejects.</summary>
+    /// <summary>The fault the fake raises for data its validation rejects.</summary>
     private const string InvalidCode = "data_processing_error";
 
-    /// <summary>The code the fake answers for a session it does not know.</summary>
+    /// <summary>The fault the fake raises for a session it does not know.</summary>
     private const string NoSessionCode = "session_does_not_exist";
 
-    /// <summary>The code the fake answers for a remote user that is not allowed to call a function.</summary>
+    /// <summary>The fault the fake raises for a remote user that is not allowed to call a function.</summary>
     private const string DeniedCode = "permission_denied";
 
-    /// <summary>The code the fake answers for a sign in it refuses.</summary>
+    /// <summary>The fault the fake raises for a sign in it refuses.</summary>
     private const string LoginFailedCode = "login_failed";
+
+    /// <summary>The text of a fault the plugin does not know; it echoes a made up input, as real texts can.</summary>
+    private const string EchoText = "Failed for acme01 with Sample-pass-9154 on isp.example.test";
+
+    /// <summary>The line the panel's form validation adds for a user name that is taken.</summary>
+    private const string TakenUsernameLine = "username_error_unique<br />\r\n";
+
+    /// <summary>The line the panel's client add adds when a login of that name exists.</summary>
+    private const string DuplicateUsernameLine = "Duplicate username<br />";
 
     /// <summary>The number a login row without a client carries as its client.</summary>
     private const string NoClient = "0";
@@ -114,7 +128,11 @@ internal sealed class FakeIspConfigPanel : HttpMessageHandler
     /// <summary>Gets the HTTP statuses the panel answers for one function, by function name.</summary>
     public Dictionary<string, HttpStatusCode> StatusFor { get; } = [];
 
-    /// <summary>Gets the fault codes the panel answers for one function, by function name.</summary>
+    /// <summary>
+    /// Gets the faults the panel raises for one function, by function name. The value is the fault's own code, such as
+    /// <c>permission_denied</c>; the panel answers it as its JSON server does, with the code <c>remote_fault</c> and
+    /// the fault's text. A code the fake has no text for is answered with a text the plugin does not know.
+    /// </summary>
     public Dictionary<string, string> FaultFor { get; } = [];
 
     /// <summary>
@@ -223,18 +241,30 @@ internal sealed class FakeIspConfigPanel : HttpMessageHandler
     }
 
     /// <summary>
-    /// Builds the envelope of a fault. The message echoes a made up input, as the real panel's messages do.
+    /// Builds the envelope of a fault the way the panel's JSON server does: the code <c>remote_fault</c> and the text
+    /// of the fault, which is all that tells the fault apart.
     /// </summary>
-    /// <param name="code">The fault code.</param>
+    /// <param name="code">The fault's own code, which never reaches the answer.</param>
     /// <returns>The envelope.</returns>
     private static JsonObject Fault(string code)
     {
-        return new JsonObject
+        return Raised(code switch
         {
-            ["code"] = code,
-            ["message"] = "Failed for acme01 with Sample-pass-9154 on isp.example.test",
-            ["response"] = false,
-        };
+            DeniedCode => "You do not have the permissions to access this function.",
+            LoginFailedCode => "The login failed. Username or password wrong.",
+            NotFoundCode => "There is no user account for this user name.",
+            NoSessionCode => "The Session is expired or does not exist.",
+            InvalidCode => EchoText + "<br />\r\n",
+            _ => EchoText,
+        });
+    }
+
+    /// <summary>Builds the envelope of a fault with a given text.</summary>
+    /// <param name="message">The text of the fault.</param>
+    /// <returns>The envelope.</returns>
+    private static JsonObject Raised(string message)
+    {
+        return new JsonObject { ["code"] = RemoteFaultCode, ["message"] = message, ["response"] = false };
     }
 
     /// <summary>Reads a number that was sent as a number or as text.</summary>
@@ -269,12 +299,12 @@ internal sealed class FakeIspConfigPanel : HttpMessageHandler
 
     /// <summary>Builds the record of a client, every value as text.</summary>
     /// <param name="client">The client.</param>
-    /// <returns>The envelope with the record, or the fault for a client that is not there.</returns>
-    private static JsonObject ClientOrFault(FakeClient? client)
+    /// <returns>The envelope with the record, or with <c>false</c> for a client that is not there.</returns>
+    private static JsonObject ClientRecord(FakeClient? client)
     {
         if (client is null)
         {
-            return Fault(NotFoundCode);
+            return Ok(false);
         }
 
         return Ok(new JsonObject
@@ -365,7 +395,7 @@ internal sealed class FakeIspConfigPanel : HttpMessageHandler
             case "client_get_by_username":
                 return LoginOrFault(body["username"]?.GetValue<string>() ?? string.Empty);
             case "client_get":
-                return ClientOrFault(Clients.FirstOrDefault(client => client.Id == IntOf(body["client_id"])));
+                return ClientRecord(Clients.FirstOrDefault(client => client.Id == IntOf(body["client_id"])));
             case "client_get_all":
                 return Ok(new JsonArray(Clients
                     .Select(client => (JsonNode?)JsonValue.Create(client.Id.ToString(CultureInfo.InvariantCulture)))
@@ -430,14 +460,22 @@ internal sealed class FakeIspConfigPanel : HttpMessageHandler
         return Ok(id);
     }
 
-    /// <summary>Adds a client from the fields of a write.</summary>
+    /// <summary>
+    /// Adds a client from the fields of a write. A user name that a login already holds, a client's or the panel's
+    /// own administrator, is refused with the two lines the real panel reports for it and nothing is written.
+    /// </summary>
     /// <param name="fields">The fields.</param>
     /// <returns>The envelope with the new client's number, or the fault of a rejected write.</returns>
     private JsonObject CreateClient(JsonObject? fields)
     {
         var username = fields?["username"]?.GetValue<string>();
         var template = IntOf(fields?["template_master"]);
-        if (username is null || Find(username) is not null || Templates.All(candidate => candidate.Id != template))
+        if (username is not null && (username == ClientlessLogin || Find(username) is not null))
+        {
+            return Raised(TakenUsernameLine + DuplicateUsernameLine);
+        }
+
+        if (username is null || Templates.All(candidate => candidate.Id != template))
         {
             return Fault(InvalidCode);
         }

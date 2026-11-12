@@ -237,6 +237,43 @@ public sealed class IspConfigCreateAccountTests
     }
 
     /// <summary>
+    /// A user name that a login without a client holds, such as the panel's own administrator, is no account of ours,
+    /// so the create goes on to the client add, which the panel refuses with its validation report. The refusal
+    /// stands because no client of that name turns up afterwards, and nothing is created.
+    /// </summary>
+    [Fact]
+    public async Task Create_UsernameHeldByALoginWithoutClient_IsRefused()
+    {
+        var context = ProviderHarness.Create(username: FakeIspConfigPanel.ClientlessLogin);
+
+        var result = await Harness.Provider.CreateAccountAsync(context, CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Refused, result.Outcome);
+        Assert.Equal(PanelRefusalReason.Other, result.Reason);
+        Assert.Empty(Harness.Panel.Clients);
+        Assert.Equal(1, Harness.Panel.Count("client_add"));
+        Assert.Equal(0, Harness.Panel.Count("sites_web_domain_add"));
+        Assert.Equal(0, Harness.Panel.OpenSessions);
+    }
+
+    /// <summary>
+    /// A client add the panel answers with a fault the plugin cannot place is not a refusal: what the panel did is not
+    /// known, so the create throws, nothing is left behind and the retry decides.
+    /// </summary>
+    [Fact]
+    public async Task Create_ClientAddFaultOfUnknownText_ThrowsAndCreatesNothing()
+    {
+        Harness.Panel.FaultFor["client_add"] = "database_error";
+
+        var failure = await Assert.ThrowsAsync<IspConfigApiException>(
+            () => Harness.Provider.CreateAccountAsync(ProviderHarness.Create(), CancellationToken.None));
+
+        Assert.Equal(IspConfigFailure.UnrecognisedFault, failure.Failure);
+        Assert.Empty(Harness.Panel.Clients);
+        Assert.Equal(0, Harness.Panel.OpenSessions);
+    }
+
+    /// <summary>
     /// A web site the panel refuses removes the client this very call made, so no half account is left, and the
     /// refusal is answered.
     /// </summary>

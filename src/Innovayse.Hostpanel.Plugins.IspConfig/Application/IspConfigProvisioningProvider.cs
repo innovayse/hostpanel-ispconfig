@@ -24,9 +24,9 @@ namespace Innovayse.Hostpanel.Plugins.IspConfig.Application;
 /// A refusal is an outcome only when the panel clearly and finally refused. A server that cannot be called, or that
 /// does not accept the saved remote user, is a wrong setting and throws a typed exception, and so does every failure
 /// that leaves the outcome open (the panel could not be reached, did not answer in time, answered something that is not
-/// its remote API, or answered a code this plugin does not know), so the host retries. Refusal reasons come from the
-/// plugin's own checks of its input and from the code of the panel's answer, never from the panel's sentences, which
-/// echo what the caller sent.
+/// its remote API, or answered a fault this plugin does not know), so the host retries. Refusal reasons come from the
+/// plugin's own checks of its input and from the kind of fault the panel reports, which the plugin places only by the
+/// fixed texts of the panel's source and never by the rest of a sentence that can echo what the caller sent.
 /// </para>
 /// <para>
 /// ISPConfig has no function that issues a sign in link and the figures its remote API reports for a client are not a

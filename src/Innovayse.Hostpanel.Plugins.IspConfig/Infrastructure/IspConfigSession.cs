@@ -419,7 +419,7 @@ internal sealed class IspConfigSession : IIspConfigSession
     /// <param name="read">Reads the value the call returned.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The data, no such client, or a refusal.</returns>
-    /// <exception cref="IspConfigApiException">The panel answered a code the plugin does not know.</exception>
+    /// <exception cref="IspConfigApiException">The panel answered a fault the plugin does not know.</exception>
     private async Task<IspConfigLookup<T>> LookupAsync<T>(
         string method,
         JsonObject arguments,
@@ -448,7 +448,7 @@ internal sealed class IspConfigSession : IIspConfigSession
     /// </param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The data, or a refusal.</returns>
-    /// <exception cref="IspConfigApiException">The panel answered a code the plugin does not know.</exception>
+    /// <exception cref="IspConfigApiException">The panel answered a fault the plugin does not know.</exception>
     private async Task<IspConfigReply<T>> ReplyAsync<T>(
         string method,
         JsonObject arguments,
@@ -473,7 +473,7 @@ internal sealed class IspConfigSession : IIspConfigSession
     /// <param name="invalid">The reason to give when the panel's validation rejects the data.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Accepted, no such client, or a refusal.</returns>
-    /// <exception cref="IspConfigApiException">The panel answered a code the plugin does not know.</exception>
+    /// <exception cref="IspConfigApiException">The panel answered a fault the plugin does not know.</exception>
     private async Task<IspConfigCommandResult> CommandAsync(
         string method,
         JsonObject arguments,
@@ -492,10 +492,10 @@ internal sealed class IspConfigSession : IIspConfigSession
     }
 
     /// <summary>
-    /// Builds the exception for an answer whose code leaves the outcome open, and records the fault kind.
+    /// Builds the exception for an answer whose fault leaves the outcome open, and records the fault kind.
     /// </summary>
     /// <param name="method">The remote function.</param>
-    /// <param name="fault">What the code said.</param>
+    /// <param name="fault">What the code and message said.</param>
     /// <returns>The exception to throw.</returns>
     private IspConfigApiException Unknown(string method, IspConfigFault fault)
     {
