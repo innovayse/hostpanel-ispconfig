@@ -31,7 +31,7 @@ All notable changes to this plugin are documented here. The format follows
 - The `.editorconfig` holds only rules that apply to this repository. The StyleCop rules (no analyzer package is
   referenced), the suppressions of rules the build never enables, the claim that `dotnet format` runs in CI and the
   preference for primary constructors, which contradicted `rules/code-style.md`, are gone.
-- The plugin is built on `Hostpanel.Sdk` 3.7.0 and sets `minHostVersion` to 3.7.0, because it calls the new
+- The plugin is built on `Hostpanel.Sdk` 3.7.0, because it calls the new
   `IPanelTransport.CreateClient(PanelServerConnection)`.
 - The client of a session is created for its server, so the operator's setting "accept a self signed certificate" now
   works for ISPConfig, which installs with a self signed certificate. The README section on self signed certificates

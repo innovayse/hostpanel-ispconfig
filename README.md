@@ -184,8 +184,7 @@ that client validates the server certificate against the system trust store. ISP
 certificate by default. Whether to trust one is the operator's decision, made per server: turn on the setting "accept a
 self signed certificate" for the ISPConfig server in Hostpanel. The host then trusts the certificate of that one host
 name and port and of nothing else, and the plugin never builds a client of its own to get around the check. With the
-setting off, a panel must serve a certificate that the host trusts, for example one from a public authority. This needs
-a host of 3.7.0 or later, which `minHostVersion` in `plugin.json` states. Plain HTTP works when the server's SSL
+setting off, a panel must serve a certificate that the host trusts, for example one from a public authority. Plain HTTP works when the server's SSL
 setting is off, but it sends the remote user's password in clear text and is for tests only.
 
 ## Gaps in the host
