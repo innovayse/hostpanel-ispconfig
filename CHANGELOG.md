@@ -4,7 +4,7 @@ All notable changes to this plugin are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the plugin follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.0.1] - 2026-11-12
 
 ### Fixed
 
@@ -31,6 +31,20 @@ All notable changes to this plugin are documented here. The format follows
 - The `.editorconfig` holds only rules that apply to this repository. The StyleCop rules (no analyzer package is
   referenced), the suppressions of rules the build never enables, the claim that `dotnet format` runs in CI and the
   preference for primary constructors, which contradicted `rules/code-style.md`, are gone.
+- The plugin is built on `Hostpanel.Sdk` 3.7.0, because it calls the new
+  `IPanelTransport.CreateClient(PanelServerConnection)`.
+- The client of a session is created for its server, so the operator's setting "accept a self signed certificate" now
+  works for ISPConfig, which installs with a self signed certificate. The README section on self signed certificates
+  describes the setting instead of the old limit.
+- The sender uses `PluginHttp` of the SDK for the send, the bounded and timed read of the body and the check of the final
+  host. The hand written body reader, host check, connection fault wrapping and deadline are gone, and a refused or
+  dropped connection arrives as `PluginHttpFault.Transport` and is mapped to `IspConfigFailure` in one place. The wait
+  for the headers now has a limit of its own (`IspConfigRpc.HeadersTimeout`, 60 seconds) instead of relying on the
+  host's timeout alone.
+- The password of a new client prints as `SecretMask.Text` of the SDK, and the private mask constant is gone.
+- Tests run the SDK checks `PluginHttpContract.AssertRedirectIsNotFollowedAsync` and the two
+  `PanelTransportContract` self signed checks against a transport double, and cover that the session asks for the client
+  of its server.
 
 ## [1.0.0] - 2026-11-12
 

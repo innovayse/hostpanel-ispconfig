@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
+using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Http;
 using Innovayse.Hostpanel.Plugins.IspConfig.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.IspConfig.Domain.Exceptions;
 using Innovayse.Hostpanel.Plugins.IspConfig.Infrastructure;
@@ -95,7 +97,8 @@ public sealed class IspConfigRpcTests
     {
         var endpoint = IspConfigEndpoint.TryCreate(ProviderHarness.Server())
             ?? throw new InvalidOperationException("The sample server is usable.");
-        return new IspConfigRpc(new HttpClient(handler, disposeHandler: false), endpoint, _clock, Log);
+        var http = new HttpClient(handler, disposeHandler: false);
+        return new IspConfigRpc(http, endpoint, new PluginHttp(_clock), Log);
     }
 
     /// <summary>
@@ -245,7 +248,7 @@ public sealed class IspConfigRpcTests
 
     /// <summary>
     /// A connection that cannot be made is the plugin's own exception with no inner exception, whose text and printed
-    /// form hold nothing of the address or the arguments; only the function and the fault's type are logged.
+    /// form hold nothing of the address or the arguments; only the function and the kind of fault are logged.
     /// </summary>
     [Fact]
     public async Task Call_ConnectionFailure_ThrowsTheTransportExceptionWithoutTheFault()
@@ -262,7 +265,7 @@ public sealed class IspConfigRpcTests
         Assert.DoesNotContain("isp.example.test", failure.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain(Secret, failure.ToString(), StringComparison.Ordinal);
         var line = Assert.Single(Log.Lines);
-        Assert.Contains(nameof(HttpRequestException), line, StringComparison.Ordinal);
+        Assert.Contains(nameof(PluginHttpFault.Transport), line, StringComparison.Ordinal);
         Assert.DoesNotContain("isp.example.test", line, StringComparison.Ordinal);
     }
 
@@ -282,7 +285,7 @@ public sealed class IspConfigRpcTests
         Assert.Null(failure.InnerException);
         Assert.DoesNotContain("isp.example.test", failure.ToString(), StringComparison.Ordinal);
         var line = Assert.Single(Log.Lines);
-        Assert.Contains(nameof(IOException), line, StringComparison.Ordinal);
+        Assert.Contains(nameof(PluginHttpFault.Transport), line, StringComparison.Ordinal);
         Assert.DoesNotContain("reset by the peer", line, StringComparison.Ordinal);
     }
 
@@ -303,7 +306,7 @@ public sealed class IspConfigRpcTests
         Assert.Null(failure.InnerException);
         Assert.DoesNotContain("isp.example.test", failure.ToString(), StringComparison.Ordinal);
         var line = Assert.Single(Log.Lines);
-        Assert.Contains(nameof(TaskCanceledException), line, StringComparison.Ordinal);
+        Assert.Contains(nameof(PluginHttpFault.TimedOut), line, StringComparison.Ordinal);
         Assert.DoesNotContain("isp.example.test", line, StringComparison.Ordinal);
     }
 

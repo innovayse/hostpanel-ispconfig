@@ -1,4 +1,5 @@
 using System.Text;
+using Hostpanel.Sdk.Plugins.Diagnostics;
 
 namespace Innovayse.Hostpanel.Plugins.IspConfig.Domain;
 
@@ -15,16 +16,13 @@ public sealed record IspConfigNewClient(
     string Email,
     int PackageId)
 {
-    /// <summary>The text printed in place of the password.</summary>
-    private const string Mask = "***";
-
     /// <summary>Prints the record without its password, so the generated <c>ToString</c> never reveals it.</summary>
     /// <param name="builder">The builder the generated <c>ToString</c> is assembling.</param>
     /// <returns>Always <see langword="true"/>: members are written.</returns>
     private bool PrintMembers(StringBuilder builder)
     {
         builder.Append("Username = ").Append(Username);
-        builder.Append(", Password = ").Append(Mask);
+        builder.Append(", Password = ").Append(SecretMask.Text);
         builder.Append(", ContactName = ").Append(ContactName);
         builder.Append(", Email = ").Append(Email);
         builder.Append(", PackageId = ").Append(PackageId);

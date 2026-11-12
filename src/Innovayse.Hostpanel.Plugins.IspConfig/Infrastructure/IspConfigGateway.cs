@@ -1,3 +1,4 @@
+using Hostpanel.Sdk.Plugins.Http;
 using Hostpanel.Sdk.Plugins.Provisioning;
 using Innovayse.Hostpanel.Plugins.IspConfig.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.IspConfig.Domain;
@@ -17,8 +18,11 @@ internal sealed class IspConfigGateway : IIspConfigGateway
     /// <summary>The host's door to the network: every request is sent on a client it creates.</summary>
     private readonly IPanelTransport _transport;
 
-    /// <summary>The clock the body deadline and the sign out limit run on.</summary>
+    /// <summary>The clock the sign out limit runs on.</summary>
     private readonly TimeProvider _timeProvider;
+
+    /// <summary>Sends the requests and reads the bodies, with the deadlines running on the same clock.</summary>
+    private readonly PluginHttp _pluginHttp;
 
     /// <summary>
     /// Structured logger; it never receives a credential, a session id, a name or a panel sentence.
@@ -27,12 +31,13 @@ internal sealed class IspConfigGateway : IIspConfigGateway
 
     /// <summary>Initializes the gateway.</summary>
     /// <param name="transport">The host's transport, the only source of HTTP clients.</param>
-    /// <param name="timeProvider">The clock the body deadline and the sign out limit run on.</param>
+    /// <param name="timeProvider">The clock the deadlines and the sign out limit run on.</param>
     /// <param name="logger">Structured logger.</param>
     public IspConfigGateway(IPanelTransport transport, TimeProvider timeProvider, ILogger logger)
     {
         _transport = transport;
         _timeProvider = timeProvider;
+        _pluginHttp = new PluginHttp(timeProvider);
         _logger = logger;
     }
 
@@ -40,7 +45,7 @@ internal sealed class IspConfigGateway : IIspConfigGateway
     public async Task<IIspConfigSession> OpenSessionAsync(PanelServerConnection server, CancellationToken ct)
     {
         var endpoint = IspConfigEndpoint.TryCreate(server) ?? throw new IspConfigNotConfiguredException();
-        var rpc = new IspConfigRpc(_transport.CreateClient(), endpoint, _timeProvider, _logger);
+        var rpc = new IspConfigRpc(_transport.CreateClient(server), endpoint, _pluginHttp, _logger);
         try
         {
             var envelope = await rpc.CallAsync(IspConfigMethods.Login, endpoint.CreateLoginArguments(), ct);
