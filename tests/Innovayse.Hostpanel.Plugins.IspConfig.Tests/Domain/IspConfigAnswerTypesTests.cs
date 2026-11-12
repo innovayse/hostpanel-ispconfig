@@ -73,8 +73,6 @@ public sealed class IspConfigAnswerTypesTests
     {
         Assert.Equal(IspConfigOutcome.Accepted, IspConfigCommandResult.Accept().Outcome);
         Assert.False(IspConfigCommandResult.Accept().TryGetRefusal(out _));
-        Assert.Equal(IspConfigOutcome.Absent, IspConfigCommandResult.Missing().Outcome);
-        Assert.False(IspConfigCommandResult.Missing().TryGetRefusal(out _));
 
         var refused = IspConfigCommandResult.Refuse(PanelRefusalReason.PasswordRejected);
         Assert.Equal(IspConfigOutcome.Refused, refused.Outcome);

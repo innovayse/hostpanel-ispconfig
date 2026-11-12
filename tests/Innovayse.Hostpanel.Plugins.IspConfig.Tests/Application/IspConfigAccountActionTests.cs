@@ -1,5 +1,7 @@
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Provisioning;
+using Innovayse.Hostpanel.Plugins.IspConfig.Domain.Enums;
+using Innovayse.Hostpanel.Plugins.IspConfig.Domain.Exceptions;
 using Innovayse.Hostpanel.Plugins.IspConfig.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.IspConfig.Tests.Application;
@@ -286,16 +288,20 @@ public sealed class IspConfigAccountActionTests
         Assert.Equal(PanelOperationOutcome.AlreadyApplied, result.Outcome);
     }
 
-    /// <summary>A removal the panel answers with no such client is AlreadyApplied.</summary>
+    /// <summary>
+    /// The sentence of a lookup that finds no login is believed only from that lookup, so a removal answered with it
+    /// leaves the outcome open and throws.
+    /// </summary>
     [Fact]
-    public async Task Terminate_PanelSaysNoSuchClient_IsAlreadyApplied()
+    public async Task Terminate_LookupSentenceFromTheRemoval_Throws()
     {
         Harness.Panel.AddClient("acme01");
         Harness.Panel.FaultFor["client_delete_everything"] = "no_client_found";
 
-        var result = await Harness.Provider.TerminateAccountAsync(Terminate(), CancellationToken.None);
+        var failure = await Assert.ThrowsAsync<IspConfigApiException>(
+            () => Harness.Provider.TerminateAccountAsync(Terminate(), CancellationToken.None));
 
-        Assert.Equal(PanelOperationOutcome.AlreadyApplied, result.Outcome);
+        Assert.Equal(IspConfigFailure.UnrecognisedFault, failure.Failure);
     }
 
     /// <summary>

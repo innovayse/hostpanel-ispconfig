@@ -50,6 +50,12 @@ Enforced by `.editorconfig` (`csharp_prefer_braces = true:error`, `IDE0011` as a
   string interpolation; never a credential, a token, a password or a panel response body.
 - **Exceptions are for faults.** A vendor refusal becomes a typed exception carrying a short
   code and the HTTP status, never the response body. No `catch (Exception)` that swallows.
+- **Exception: a vendor that gives only a sentence.** The ISPConfig 3.2 JSON server answers every
+  fault as `remote_fault` and drops the fault's own code, so the sentence is the only discriminator.
+  Faults are classified only through the `IspConfigFaultMessages` table: whole sentences from the
+  panel's source compared exactly (ordinal, no trimming, no contains; the one prefix is the address
+  that ends the sign in sentence), each believed only from the functions that raise it, plus the
+  validation report in its exact built shape. A text outside the table throws.
 - **Time comes from `TimeProvider`**, never `DateTime.UtcNow`, so tests control it.
 - **Randomness for anything secret** comes from `RandomNumberGenerator`.
 

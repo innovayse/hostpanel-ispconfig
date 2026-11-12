@@ -24,9 +24,9 @@ namespace Innovayse.Hostpanel.Plugins.IspConfig.Application;
 /// A refusal is an outcome only when the panel clearly and finally refused. A server that cannot be called, or that
 /// does not accept the saved remote user, is a wrong setting and throws a typed exception, and so does every failure
 /// that leaves the outcome open (the panel could not be reached, did not answer in time, answered something that is not
-/// its remote API, or answered a code this plugin does not know), so the host retries. Refusal reasons come from the
-/// plugin's own checks of its input and from the code of the panel's answer, never from the panel's sentences, which
-/// echo what the caller sent.
+/// its remote API, or answered a fault this plugin does not know), so the host retries. Refusal reasons come from the
+/// plugin's own checks of its input and from the kind of fault the panel reports, which the plugin places only by the
+/// fixed texts of the panel's source and never by the rest of a sentence that can echo what the caller sent.
 /// </para>
 /// <para>
 /// ISPConfig has no function that issues a sign in link and the figures its remote API reports for a client are not a
@@ -145,11 +145,6 @@ public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IP
 
         var domain = new IspConfigNewDomain(createdClient.WebServerId, context.DomainName);
         var site = await session.AddDomainAsync(clientId, domain, ct);
-        if (site.Outcome == IspConfigOutcome.Absent)
-        {
-            throw new IspConfigApiException(IspConfigFailure.Inconsistent);
-        }
-
         if (site.TryGetRefusal(out var siteRefusal))
         {
             await RemoveHalfAccountAsync(session, clientId, ct);
@@ -484,11 +479,6 @@ public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IP
 
         var domain = new IspConfigNewDomain(client.WebServerId, context.DomainName);
         var site = await session.AddDomainAsync(client.ClientId, domain, ct);
-        if (site.Outcome == IspConfigOutcome.Absent)
-        {
-            throw new IspConfigApiException(IspConfigFailure.Inconsistent);
-        }
-
         return site.TryGetRefusal(out var refusal)
             ? PanelCreateResult.Refused(refusal)
             : PanelCreateResult.AlreadyExists(client.Username, context.DomainName, session.ControlPanelUrl);
@@ -517,15 +507,10 @@ public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IP
     /// Turns the result of a write on a client into the answer of an operation that returns nothing else.
     /// </summary>
     /// <param name="result">What the panel answered.</param>
-    /// <returns><c>Succeeded</c>, <c>NotFound</c> or a refusal with its reason.</returns>
+    /// <returns><c>Succeeded</c> or a refusal with its reason.</returns>
     private static PanelActionResult ToActionResult(IspConfigCommandResult result)
     {
-        if (result.TryGetRefusal(out var reason))
-        {
-            return PanelActionResult.Refused(reason);
-        }
-
-        return result.Outcome == IspConfigOutcome.Absent ? PanelActionResult.NotFound() : PanelActionResult.Done();
+        return result.TryGetRefusal(out var reason) ? PanelActionResult.Refused(reason) : PanelActionResult.Done();
     }
 
     /// <summary>
