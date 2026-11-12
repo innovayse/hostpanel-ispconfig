@@ -63,6 +63,7 @@ internal sealed class IspConfigGateway : IIspConfigGateway
         }
         catch
         {
+            // The session owns the rpc once it is returned, so only the failure path disposes it here.
             rpc.Dispose();
             throw;
         }

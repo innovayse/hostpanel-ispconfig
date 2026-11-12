@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
 using System.Text;
-using System.Text.Json;
 using System.Text.RegularExpressions;
+using Innovayse.Hostpanel.Plugins.IspConfig.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.IspConfig.Tests;
 
@@ -35,28 +35,11 @@ public sealed partial class PluginListingTests
     [GeneratedRegex("^[a-z0-9-]{2,30}$", RegexOptions.CultureInvariant)]
     private static partial Regex TagPattern();
 
-    /// <summary>
-    /// Finds the repository root: the nearest folder above the test output that holds a solution file.
-    /// </summary>
-    /// <returns>The repository root folder.</returns>
-    private static string RepositoryRoot()
-    {
-        var folder = new DirectoryInfo(AppContext.BaseDirectory);
-        while (folder is not null && folder.GetFiles("*.sln").Length == 0)
-        {
-            folder = folder.Parent;
-        }
-
-        return folder?.FullName
-            ?? throw new InvalidOperationException("The repository root was not found above the test output.");
-    }
-
     /// <summary>Reads the tags of the manifest as written in the repository.</summary>
     /// <returns>The tags, or an empty list when the manifest lists none.</returns>
     private static List<string> ReadTags()
     {
-        var path = Path.Combine(RepositoryRoot(), "src", "Innovayse.Hostpanel.Plugins.IspConfig", "plugin.json");
-        using var manifest = JsonDocument.Parse(File.ReadAllText(path));
+        using var manifest = RepositoryFiles.ReadManifest();
         if (!manifest.RootElement.TryGetProperty("tags", out var tags))
         {
             return [];
@@ -120,7 +103,7 @@ public sealed partial class PluginListingTests
     [Fact]
     public void Cover_IsARealWebpImageWithinTheMarketplaceLimits()
     {
-        var path = Path.Combine(RepositoryRoot(), "screenshots", CoverFile);
+        var path = RepositoryFiles.Resolve("screenshots", CoverFile);
         var bytes = File.ReadAllBytes(path);
         var size = ReadWebpSize(bytes);
 
@@ -140,7 +123,7 @@ public sealed partial class PluginListingTests
     public void Screenshots_AreWithinTheMarketplaceLimitsAndHaveSources()
     {
         const int maxScreenshots = 10;
-        var files = Directory.GetFiles(Path.Combine(RepositoryRoot(), "screenshots"), "*.webp");
+        var files = Directory.GetFiles(RepositoryFiles.Resolve("screenshots"), "*.webp");
 
         Assert.InRange(files.Length, 2, maxScreenshots);
         foreach (var file in files)
@@ -154,7 +137,7 @@ public sealed partial class PluginListingTests
             Assert.InRange(size.Value.Height, 1, MaxSidePixels);
             Assert.Equal(ExpectedWidth, size.Value.Width);
             Assert.Equal(ExpectedHeight, size.Value.Height);
-            var source = Path.Combine(RepositoryRoot(), "design", Path.GetFileNameWithoutExtension(file) + ".svg");
+            var source = RepositoryFiles.Resolve("design", Path.GetFileNameWithoutExtension(file) + ".svg");
             Assert.True(File.Exists(source), file + " needs its SVG source");
         }
     }
@@ -165,7 +148,7 @@ public sealed partial class PluginListingTests
     [Fact]
     public void Cover_HasItsSvgSource()
     {
-        var path = Path.Combine(RepositoryRoot(), "design", "ispconfig-cover.svg");
+        var path = RepositoryFiles.Resolve("design", "ispconfig-cover.svg");
 
         Assert.True(File.Exists(path));
         Assert.Contains("<svg", File.ReadAllText(path), StringComparison.Ordinal);
@@ -184,12 +167,11 @@ public sealed partial class PluginListingTests
         const int expectedSide = 512;
         byte[] signature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
-        var plugin = Path.Combine(RepositoryRoot(), "src", "Innovayse.Hostpanel.Plugins.IspConfig");
-        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(plugin, "plugin.json")));
+        using var manifest = RepositoryFiles.ReadManifest();
         var icon = manifest.RootElement.GetProperty("icon").GetString();
 
         Assert.Equal("assets/icon.png", icon);
-        var bytes = File.ReadAllBytes(Path.Combine(plugin, "assets", "icon.png"));
+        var bytes = File.ReadAllBytes(RepositoryFiles.PluginPath("assets", "icon.png"));
         Assert.True(bytes.Length > widthOffset + sizeof(int) * 2);
         Assert.Equal(signature, bytes[..pngSignatureLength]);
         Assert.Equal(expectedSide, BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(widthOffset)));

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Innovayse.Hostpanel.Plugins.IspConfig.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.IspConfig.Tests;
 
@@ -28,35 +29,11 @@ public sealed class ReleaseMetadataTests
     /// <summary>The heading of a released version in the changelog, <c>## [x.y.z]</c>, followed by anything.</summary>
     private static readonly Regex VersionHeading = new(@"^## \[(\d+\.\d+\.\d+)\]", RegexOptions.CultureInvariant);
 
-    /// <summary>
-    /// Finds the repository root: the nearest folder above the test output that holds a solution file.
-    /// </summary>
-    /// <returns>The repository root folder.</returns>
-    private static string RepositoryRoot()
-    {
-        var folder = new DirectoryInfo(AppContext.BaseDirectory);
-        while (folder is not null && folder.GetFiles("*.sln").Length == 0)
-        {
-            folder = folder.Parent;
-        }
-
-        return folder?.FullName
-            ?? throw new InvalidOperationException("The repository root was not found above the test output.");
-    }
-
-    /// <summary>Reads the manifest as written in the repository.</summary>
-    /// <returns>The parsed manifest; the caller disposes it.</returns>
-    private static JsonDocument ReadManifest()
-    {
-        var path = Path.Combine(RepositoryRoot(), "src", "Innovayse.Hostpanel.Plugins.IspConfig", "plugin.json");
-        return JsonDocument.Parse(File.ReadAllText(path));
-    }
-
     /// <summary>Reads the lines of the changelog as written in the repository.</summary>
     /// <returns>The lines of <c>CHANGELOG.md</c>.</returns>
     private static string[] ReadChangelogLines()
     {
-        return File.ReadAllLines(Path.Combine(RepositoryRoot(), "CHANGELOG.md"));
+        return File.ReadAllLines(RepositoryFiles.Resolve("CHANGELOG.md"));
     }
 
     /// <summary>Reads a text member of the manifest.</summary>
@@ -74,8 +51,8 @@ public sealed class ReleaseMetadataTests
     [Fact]
     public void Manifest_NamesTheLicenceOfTheLicenceFile()
     {
-        using var manifest = ReadManifest();
-        var licence = File.ReadAllText(Path.Combine(RepositoryRoot(), "LICENSE"));
+        using var manifest = RepositoryFiles.ReadManifest();
+        var licence = File.ReadAllText(RepositoryFiles.Resolve("LICENSE"));
         var isAgpl = licence.Contains("GNU AFFERO GENERAL PUBLIC LICENSE", StringComparison.Ordinal);
         var expected = isAgpl ? "AGPL-3.0" : "Proprietary";
 
@@ -89,7 +66,7 @@ public sealed class ReleaseMetadataTests
     [Fact]
     public void Manifest_DeclaresAStrictHostVersionRange()
     {
-        using var manifest = ReadManifest();
+        using var manifest = RepositoryFiles.ReadManifest();
         var minimum = Text(manifest, "minHostVersion");
         var maximum = Text(manifest, "maxHostVersion");
 
@@ -110,7 +87,7 @@ public sealed class ReleaseMetadataTests
     [Fact]
     public void Manifest_DeclaresItsPermissions()
     {
-        using var manifest = ReadManifest();
+        using var manifest = RepositoryFiles.ReadManifest();
 
         Assert.True(
             manifest.RootElement.TryGetProperty("permissions", out var permissions),
@@ -126,7 +103,7 @@ public sealed class ReleaseMetadataTests
     [Fact]
     public void Manifest_LinksToDocumentationAndSupport()
     {
-        using var manifest = ReadManifest();
+        using var manifest = RepositoryFiles.ReadManifest();
         var documentation = Text(manifest, "documentationUrl");
         var support = Text(manifest, "supportUrl");
 
@@ -146,7 +123,7 @@ public sealed class ReleaseMetadataTests
     [Fact]
     public void Changelog_HasReleaseNotesForTheVersion()
     {
-        using var manifest = ReadManifest();
+        using var manifest = RepositoryFiles.ReadManifest();
         var lines = ReadChangelogLines();
 
         // A manifest that keeps a placeholder version (the release workflow fills it from the tag) is checked against
