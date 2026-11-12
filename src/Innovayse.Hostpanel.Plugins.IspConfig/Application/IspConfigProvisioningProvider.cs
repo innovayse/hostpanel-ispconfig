@@ -145,11 +145,6 @@ public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IP
 
         var domain = new IspConfigNewDomain(createdClient.WebServerId, context.DomainName);
         var site = await session.AddDomainAsync(clientId, domain, ct);
-        if (site.Outcome == IspConfigOutcome.Absent)
-        {
-            throw new IspConfigApiException(IspConfigFailure.Inconsistent);
-        }
-
         if (site.TryGetRefusal(out var siteRefusal))
         {
             await RemoveHalfAccountAsync(session, clientId, ct);
@@ -484,11 +479,6 @@ public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IP
 
         var domain = new IspConfigNewDomain(client.WebServerId, context.DomainName);
         var site = await session.AddDomainAsync(client.ClientId, domain, ct);
-        if (site.Outcome == IspConfigOutcome.Absent)
-        {
-            throw new IspConfigApiException(IspConfigFailure.Inconsistent);
-        }
-
         return site.TryGetRefusal(out var refusal)
             ? PanelCreateResult.Refused(refusal)
             : PanelCreateResult.AlreadyExists(client.Username, context.DomainName, session.ControlPanelUrl);
@@ -517,15 +507,10 @@ public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IP
     /// Turns the result of a write on a client into the answer of an operation that returns nothing else.
     /// </summary>
     /// <param name="result">What the panel answered.</param>
-    /// <returns><c>Succeeded</c>, <c>NotFound</c> or a refusal with its reason.</returns>
+    /// <returns><c>Succeeded</c> or a refusal with its reason.</returns>
     private static PanelActionResult ToActionResult(IspConfigCommandResult result)
     {
-        if (result.TryGetRefusal(out var reason))
-        {
-            return PanelActionResult.Refused(reason);
-        }
-
-        return result.Outcome == IspConfigOutcome.Absent ? PanelActionResult.NotFound() : PanelActionResult.Done();
+        return result.TryGetRefusal(out var reason) ? PanelActionResult.Refused(reason) : PanelActionResult.Done();
     }
 
     /// <summary>

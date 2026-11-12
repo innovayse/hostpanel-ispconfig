@@ -55,33 +55,33 @@ public interface IIspConfigSession : IAsyncDisposable
     /// <param name="clientId">The panel's number for the client.</param>
     /// <param name="domain">The site to add.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>Accepted, no such client, or the refusal.</returns>
+    /// <returns>Accepted or the refusal.</returns>
     Task<IspConfigCommandResult> AddDomainAsync(int clientId, IspConfigNewDomain domain, CancellationToken ct);
 
     /// <summary>Locks or unlocks a client. The call sets a target state, it does not toggle.</summary>
     /// <param name="clientId">The panel's number for the client.</param>
     /// <param name="locked"><see langword="true"/> to lock the client, <see langword="false"/> to unlock it.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>Accepted, no such client, or the refusal.</returns>
+    /// <returns>Accepted or the refusal.</returns>
     Task<IspConfigCommandResult> SetLockedAsync(int clientId, bool locked, CancellationToken ct);
 
     /// <summary>Sets the password of a client.</summary>
     /// <param name="clientId">The panel's number for the client.</param>
     /// <param name="password">The new password. Secret.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>Accepted, no such client, or the refusal.</returns>
+    /// <returns>Accepted or the refusal.</returns>
     Task<IspConfigCommandResult> SetPasswordAsync(int clientId, string password, CancellationToken ct);
 
     /// <summary>Moves a client to another main client template.</summary>
     /// <param name="clientId">The panel's number for the client.</param>
     /// <param name="packageId">The number of the template to move to.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>Accepted, no such client, or the refusal.</returns>
+    /// <returns>Accepted or the refusal.</returns>
     Task<IspConfigCommandResult> SetPackageAsync(int clientId, int packageId, CancellationToken ct);
 
     /// <summary>Deletes a client together with every site, mailbox and other record it owns.</summary>
     /// <param name="clientId">The panel's number for the client.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>Accepted, no such client, or the refusal.</returns>
+    /// <returns>Accepted or the refusal.</returns>
     Task<IspConfigCommandResult> DeleteClientAsync(int clientId, CancellationToken ct);
 }

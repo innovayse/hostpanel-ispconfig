@@ -472,7 +472,7 @@ internal sealed class IspConfigSession : IIspConfigSession
     /// <param name="arguments">The arguments.</param>
     /// <param name="invalid">The reason to give when the panel's validation rejects the data.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>Accepted, no such client, or a refusal.</returns>
+    /// <returns>Accepted or a refusal.</returns>
     /// <exception cref="IspConfigApiException">The panel answered a fault the plugin does not know.</exception>
     private async Task<IspConfigCommandResult> CommandAsync(
         string method,
@@ -484,7 +484,6 @@ internal sealed class IspConfigSession : IIspConfigSession
         return envelope.Fault switch
         {
             IspConfigFault.None => IspConfigCommandResult.Accept(),
-            IspConfigFault.NotFound => IspConfigCommandResult.Missing(),
             IspConfigFault.PermissionDenied => IspConfigCommandResult.Refuse(PanelRefusalReason.AccessDenied),
             IspConfigFault.Invalid => IspConfigCommandResult.Refuse(invalid),
             _ => throw Unknown(method, envelope.Fault),
