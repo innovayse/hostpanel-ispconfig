@@ -54,9 +54,9 @@ public sealed class IspConfigEndpoint
     public static IspConfigEndpoint? TryCreate(PanelServerConnection server)
     {
         var blank = string.IsNullOrWhiteSpace(server.Username) || string.IsNullOrWhiteSpace(server.ApiToken);
-        var unsendable = !IspConfigInputRules.IsSendable(server.Username)
-            || !IspConfigInputRules.IsSendable(server.ApiToken);
-        if (blank || unsendable)
+        if (blank
+            || !IspConfigInputRules.IsSendable(server.Username)
+            || !IspConfigInputRules.IsSendable(server.ApiToken))
         {
             return null;
         }
