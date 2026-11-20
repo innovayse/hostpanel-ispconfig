@@ -7,8 +7,12 @@ A provisioning plugin for [Hostpanel](https://github.com/innovayse/hostpanel) th
 server. It is owned and published by Innovayse. It is an external plugin: a separate .NET class library that references only
 the published `Hostpanel.Sdk` package and implements `IProvisioningPanelPlugin`.
 
-- Plugin id: `ispconfig`, type `Provisioning`, capability `provisioningPanel`, server module `ispconfig`, manifest version 2.
-- SDK: `Hostpanel.Sdk` **3.7.0** from nuget.org, pinned in `Directory.Packages.props`.
+- Plugin id: `ispconfig`, type `Provisioning`, capabilities `provisioningPanel` and `provisioningPanelLogin`, server module
+  `ispconfig`, manifest version 2.
+- SDK: `Hostpanel.Sdk` **3.10.0** from nuget.org, pinned in `Directory.Packages.props`.
+- Host: Hostpanel 0.7.0 or later, the first release that reads the `provisioningPanelLogin` capability the manifest declares.
+- Supported panel: the ISPConfig 3.2 line, whose source the argument names and the fault texts were written from. Other
+  releases are not tested: a fault whose text differs is thrown, not answered (see Faults).
 - Target: `net8.0`.
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
 
@@ -36,8 +40,9 @@ cancellation, unless the caller cancelled.
 | Terminate | `client_get_by_username`, `client_get`, `client_delete_everything` | A client that is gone is `AlreadyApplied`, also when the delete is refused and a read then finds nothing. A refused delete of a client that is still there is `Refused`. |
 | Change package | `client_get_by_username`, `client_get`, `client_templates_get_all`, `client_update` with `template_master` | Only main templates count. A client already on the package is `AlreadyApplied`. |
 | Change password | `client_get_by_username`, `client_get`, `client_update` with `password` | |
+| Login details | `client_get_by_username`, `client_get`, `client_get_groupid`, `sites_web_domain_get` | The client's user name, the first site of the account, the server's address and the address of the panel's login page, with no password: ISPConfig never reveals one. An unknown client is `NotFound`. |
 | Single sign on | none | `NotSupported`: ISPConfig's remote API has no function that issues a sign in link. Nothing is sent. |
-| Usage | none | `NotSupported`: no usage reading of the remote API is relied on. Nothing is sent. |
+| Usage | none | `NotSupported`: the remote API has `quota_get_by_user` and `trafficquota_get_by_user`, but the shape of what they answer and the units of its figures could not be checked without a server, so no figure is reported from them and nothing is sent. |
 | Test connection | `login`, `client_get_all`, `logout` | Never throws for a panel that cannot be reached. The version is not reported. |
 | List accounts | `client_get_all`, `client_templates_get_all`, `client_get` | Pages of 50 in client number order; the cursor is the number of the last client of the page. A client that vanished since the listing is left out. The domain is not read, so it is reported as unknown. |
 
@@ -143,8 +148,10 @@ The tests run against a fake panel written from the ISPConfig 3.2 source, not ag
 settles is stated above (faults, a repeated create, argument names, the permission of `client_get_groupid`). Check the
 rest on a test server before the first release:
 
-- ISPConfig's remote API has no function that issues a sign in link and none that reports a client's usage in a form the
-  plugin relies on, which is why single sign on and usage answer `NotSupported`.
+- ISPConfig's remote API has no function that issues a sign in link, which is why single sign on answers `NotSupported`.
+- `quota_get_by_user` (disk) and `trafficquota_get_by_user` (traffic) answer lists of records per site. Check on a test
+  server which members hold the used and the allowed figures and in which unit, then report usage from them. Until that is
+  checked, usage answers `NotSupported` instead of guessing a unit.
 - The answer of every function is the envelope `{"code": "...", "message": "...", "response": ...}`, and `code` is `ok`
   for a call that ran.
 - The texts of Faults above are those of the 3.2 source. A panel of another release, or a patched one, may word them
@@ -187,35 +194,18 @@ name and port and of nothing else, and the plugin never builds a client of its o
 setting off, a panel must serve a certificate that the host trusts, for example one from a public authority. Plain HTTP works when the server's SSL
 setting is off, but it sends the remote user's password in clear text and is for tests only.
 
-## Gaps in the host
+## The host and the remote user's password
 
-The plugin is built to the SDK contract. As of the Hostpanel checkout this was written against, the host cannot yet run it:
+The plugin is built to the SDK 3.10.0 contract and uses the host's `IPanelTransport`. The remote user's password is still
+read from the **API token** field of the server record. The SDK carries it in `PanelServerConnection.Password` since 3.9.0,
+but a host fills that member only from a release that reads it, and a plugin that read it would leave every server saved
+with the password in the API token without a password. Moving the read is a change for the owner to schedule together with
+the host release and a note to operators; until then the token field is the source.
 
-- `PluginActivator.CapabilityContracts` does not know `provisioningPanel`, so a plugin that lists it is left out as
-  `CapabilityNotImplemented`.
-- The host has no `IPanelTransport` implementation registered.
-- `ProvisioningProviderFactory` and `ServerConnectionTester` do not look for plugin panels, and `ServerModule` is a fixed enum
-  with no ISPConfig value that is mapped to the plugin's `serverModules` ids.
-- `PanelServerConnection` has no password member, so the remote user's password must be put in the API token field.
+## Dependencies
 
-## Development
-
-```bash
-dotnet build -p:NuGetAudit=false
-dotnet test --no-build
-```
-
-The marketplace pictures in `screenshots/` are rendered from the SVG sources in `design/`.
-
-Read `rules/` before changing anything. Releases are described in `rules/plugin.md`.
-
-## Brand assets
-
-The ISPConfig name and logo belong to their owner and are used here only to identify the integration. The logo is the one the
-ISPConfig website serves: https://www.ispconfig.org/assets/img/logo-mark-512.png (the mark in the page header and favicon, a
-512 by 512 PNG). The website offers no SVG version of it.
-
-- `src/Innovayse.Hostpanel.Plugins.IspConfig/assets/icon.png` is that file, byte for byte, as the plugin icon named by `icon`
-  in `plugin.json`.
-- The SVG sources in `design/` embed the same PNG unaltered. The cover and the screenshots (1600 by 1000, rendered to WebP)
-  show it on a light ground with clear space around it. The word "ISPConfig" beside it is plain text, not a drawn logo.
+The plugin references `Microsoft.Extensions.Configuration` only because the SDK's `ProvisioningProviderBase` takes an
+`IConfiguration` in its constructor and the host hands every plugin the configuration of its own section. This is the
+documented plugin contract, and the plugin never reads a setting from it (the manifest declares none): the server and its
+credentials arrive in each call. It is therefore not a use of configuration below the root in the sense of the workspace
+rule, and the package leaves with the base class once the contract no longer needs it.
