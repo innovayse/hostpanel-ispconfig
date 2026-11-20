@@ -4,6 +4,7 @@ using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Manifest;
 using Hostpanel.Sdk.Plugins.Provisioning;
 using Innovayse.Hostpanel.Plugins.IspConfig.Application;
+using Innovayse.Hostpanel.Plugins.IspConfig.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.IspConfig.Tests;
 
@@ -44,14 +45,17 @@ public sealed class PluginManifestTests
     }
 
     /// <summary>
-    /// The manifest promises the panel capability and lists a well formed server module, as the host requires.
+    /// The manifest promises the panel and the login capability and lists a well formed server module, as the host
+    /// requires.
     /// </summary>
     [Fact]
-    public void Manifest_DeclaresThePanelCapabilityAndAServerModule()
+    public void Manifest_DeclaresThePanelCapabilitiesAndAServerModule()
     {
         var manifest = Load();
 
-        Assert.Equal(new[] { PluginCapabilities.ProvisioningPanel }, manifest.Capabilities.ToArray());
+        Assert.Equal(
+            new[] { PluginCapabilities.ProvisioningPanel, PluginCapabilities.ProvisioningPanelLogin },
+            manifest.Capabilities.ToArray());
         Assert.Equal(new[] { "ispconfig" }, manifest.ServerModules.ToArray());
         Assert.Empty(PluginServerModules.Validate(manifest.ServerModules));
     }
@@ -64,6 +68,7 @@ public sealed class PluginManifestTests
 
         Assert.Equal(typeof(IspConfigProvisioningProvider), type);
         Assert.True(typeof(IProvisioningPanelPlugin).IsAssignableFrom(type));
+        Assert.True(typeof(IProvisioningPanelLoginPlugin).IsAssignableFrom(type));
     }
 
     /// <summary>
@@ -89,6 +94,20 @@ public sealed class PluginManifestTests
         Assert.Empty(Load().GetSettings());
     }
 
+    /// <summary>
+    /// The manifest says so explicitly with an empty <c>settings</c> member, as the other panel plugins do.
+    /// </summary>
+    [Fact]
+    public void Manifest_WritesAnEmptySettingsMember()
+    {
+        using var document = RepositoryFiles.ReadManifest();
+
+        var settings = document.RootElement.GetProperty("settings");
+
+        Assert.Equal(JsonValueKind.Array, settings.ValueKind);
+        Assert.Equal(0, settings.GetArrayLength());
+    }
+
     /// <summary>The manifest version equals the assembly version, so a release cannot ship a stale manifest.</summary>
     [Fact]
     public void Manifest_VersionMatchesTheAssembly()
@@ -108,5 +127,14 @@ public sealed class PluginManifestTests
             .Single(name => name.Name == "Hostpanel.Sdk");
 
         Assert.Equal(3, sdk.Version!.Major);
+    }
+
+    /// <summary>
+    /// The plugin asks the transport for the client of a server (SDK 3.7.0) and declares the login capability (SDK 3.9.0), so it needs a host that reads both: 0.7.0, the first host release that knows the capability. An older host would throw a missing method error or refuse the manifest.
+    /// </summary>
+    [Fact]
+    public void Manifest_MinHostVersion_IsTheFirstHostThatReadsTheDeclaredCapabilities()
+    {
+        Assert.Equal("0.7.0", Load().MinHostVersion);
     }
 }

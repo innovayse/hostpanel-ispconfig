@@ -2,6 +2,7 @@ using System.Globalization;
 using Hostpanel.Sdk.Base;
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Provisioning;
+using Hostpanel.Sdk.Plugins.Results;
 using Innovayse.Hostpanel.Plugins.IspConfig.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.IspConfig.Domain;
 using Innovayse.Hostpanel.Plugins.IspConfig.Domain.Enums;
@@ -34,7 +35,7 @@ namespace Innovayse.Hostpanel.Plugins.IspConfig.Application;
 /// for them.
 /// </para>
 /// </remarks>
-public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IProvisioningPanelPlugin
+public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IProvisioningPanelLoginPlugin
 {
     /// <summary>The plugin id as declared in plugin.json.</summary>
     public const string PluginId = "ispconfig";
@@ -282,6 +283,43 @@ public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IP
         return ct.IsCancellationRequested
             ? Task.FromCanceled<PanelSsoResult>(ct)
             : Task.FromResult(PanelSsoResult.NotSupported());
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The details are the client's user name, the first site of the account, the server's address and the address of
+    /// the panel's login page. ISPConfig never reveals a password, so none is returned. The site is read the way the
+    /// create reads it (<c>client_get_groupid</c> and <c>sites_web_domain_get</c>), so a remote user that may run
+    /// the create may also read the details.
+    /// </remarks>
+    public async Task<ValueResult<PanelLoginDetails, PanelRefusalReason>> GetLoginDetailsAsync(
+        PanelAccountContext context,
+        CancellationToken ct)
+    {
+        if (!IspConfigUsernames.IsValid(context.Service.ProvisioningRef))
+        {
+            return ValueResult<PanelLoginDetails, PanelRefusalReason>.NotFound();
+        }
+
+        await using var session = await _gateway.OpenSessionAsync(context.Server, ct);
+        var lookup = await session.FindClientAsync(context.Service.ProvisioningRef, ct);
+        if (!lookup.TryGet(out var client))
+        {
+            return lookup.TryGetRefusal(out var denied)
+                ? ValueResult<PanelLoginDetails, PanelRefusalReason>.Refused(denied)
+                : ValueResult<PanelLoginDetails, PanelRefusalReason>.NotFound();
+        }
+
+        var domains = await session.ListDomainsAsync(client.ClientId, ct);
+        if (domains.TryGetRefusal(out var listing))
+        {
+            return ValueResult<PanelLoginDetails, PanelRefusalReason>.Refused(listing);
+        }
+
+        // A client with no site yet, or with no group the sites could be read through, still has a place to sign in.
+        var site = domains.TryGet(out var names) ? names.FirstOrDefault() : null;
+        return ValueResult<PanelLoginDetails, PanelRefusalReason>.Done(
+            new PanelLoginDetails(client.Username, null, site, context.Server.IpAddress, session.ControlPanelUrl));
     }
 
     /// <inheritdoc/>

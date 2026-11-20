@@ -4,6 +4,27 @@ All notable changes to this plugin are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the plugin follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [1.1.0]
+
+### Added
+
+- Login details: the plugin implements `IProvisioningPanelLoginPlugin` and lists the `provisioningPanelLogin` capability. The
+  client sees the user name, the first site of the account, the server's address and the address of the panel's login page,
+  and no password, because ISPConfig never reveals one.
+- The manifest has an empty `settings` member, so the three panel plugins declare their settings the same way.
+
+### Changed
+
+- `minHostVersion` is 0.7.0 (it was 0.4.0). The plugin declares the `provisioningPanelLogin` capability (SDK 3.9.0), and
+  0.7.0 is the first host release that reads it. An older host would refuse the manifest.
+- Built on `Hostpanel.Sdk` 3.10.0.
+- The README no longer lists the host gaps of the first release. It says where the remote user's password is read from and
+  why that stays the API token field until a host release fills `PanelServerConnection.Password`, names the supported
+  ISPConfig line (3.2), explains why usage still answers `NotSupported`, and says why the configuration package is
+  referenced.
+
 ## [1.0.1] - 2026-11-12
 
 ### Fixed
