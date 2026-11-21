@@ -2,7 +2,7 @@
   <PropertyGroup>
     <AssemblyName>Innovayse.Hostpanel.Plugins.IspConfig</AssemblyName>
     <RootNamespace>Innovayse.Hostpanel.Plugins.IspConfig</RootNamespace>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <Description>ISPConfig provisioning plugin for Hostpanel: accounts, packages, passwords, locking and listing.</Description>
   </PropertyGroup>
 

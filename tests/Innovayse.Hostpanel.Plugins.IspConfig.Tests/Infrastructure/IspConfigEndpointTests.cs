@@ -48,6 +48,16 @@ public sealed class IspConfigEndpointTests
         Assert.Equal("http://isp.example.test:9090/", endpoint.BaseAddress.ToString());
     }
 
+    /// <summary>An IPv6 literal is written in brackets, the way the SDK builds the address of a server.</summary>
+    [Fact]
+    public void TryCreate_Ipv6Host_IsBracketed()
+    {
+        var endpoint = IspConfigEndpoint.TryCreate(Saved(hostname: "2001:db8::1"));
+
+        Assert.NotNull(endpoint);
+        Assert.Equal("https://[2001:db8::1]:8080/", endpoint.BaseAddress.ToString());
+    }
+
     /// <summary>
     /// An address of a function holds the path of the JSON server and the function name as its only query, and nothing
     /// else.
@@ -91,6 +101,12 @@ public sealed class IspConfigEndpointTests
     [InlineData("isp.example.test", null, "user", "sec\uFFFFret")]
     [InlineData("", null, "user", "secret")]
     [InlineData("bad host", null, "user", "secret")]
+    [InlineData("isp.example.test\t", null, "user", "secret")]
+    [InlineData("isp.example.test%2e", null, "user", "secret")]
+    [InlineData("isp.example.test%20", null, "user", "secret")]
+    [InlineData("isp.example.test/path", null, "user", "secret")]
+    [InlineData("user@isp.example.test", null, "user", "secret")]
+    [InlineData("isp.example.test?x=1", null, "user", "secret")]
     [InlineData("isp.example.test", 0, "user", "secret")]
     [InlineData("isp.example.test", 65536, "user", "secret")]
     public void TryCreate_UnusableServer_GivesNothing(string hostname, int? port, string? username, string? secret)
