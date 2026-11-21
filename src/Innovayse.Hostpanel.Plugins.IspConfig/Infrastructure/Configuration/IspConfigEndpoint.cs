@@ -14,12 +14,6 @@ public sealed class IspConfigEndpoint
     /// <summary>The path of the JSON server of the remote API.</summary>
     private const string RemotePath = "/remote/json.php";
 
-    /// <summary>The scheme of an address on a server whose saved setting is HTTPS.</summary>
-    private const string SecureScheme = "https";
-
-    /// <summary>The scheme of an address on a server whose saved setting is plain HTTP.</summary>
-    private const string PlainScheme = "http";
-
     /// <summary>The remote user's password, kept private so only the sign in arguments can read it.</summary>
     private readonly string _secret;
 
@@ -61,19 +55,17 @@ public sealed class IspConfigEndpoint
             return null;
         }
 
-        if (string.IsNullOrWhiteSpace(server.Hostname) || Uri.CheckHostName(server.Hostname) == UriHostNameType.Unknown)
+        // The scheme, the port, the IPv6 brackets and the refusal of a host name that is not one all come from the SDK.
+        Uri baseAddress;
+        try
+        {
+            baseAddress = PanelServerAddress.BaseUri(server, IspConfigConnectionDefaults.Port);
+        }
+        catch (ArgumentException)
         {
             return null;
         }
 
-        var port = server.Port ?? IspConfigConnectionDefaults.Port;
-        if (port is < IspConfigConnectionDefaults.MinPort or > IspConfigConnectionDefaults.MaxPort)
-        {
-            return null;
-        }
-
-        var scheme = server.UseSsl ? SecureScheme : PlainScheme;
-        var baseAddress = new UriBuilder(scheme, server.Hostname, port).Uri;
         return new IspConfigEndpoint(baseAddress, server.Username, server.ApiToken);
     }
 

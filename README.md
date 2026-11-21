@@ -9,8 +9,8 @@ the published `Hostpanel.Sdk` package and implements `IProvisioningPanelPlugin`.
 
 - Plugin id: `ispconfig`, type `Provisioning`, capabilities `provisioningPanel` and `provisioningPanelLogin`, server module
   `ispconfig`, manifest version 2.
-- SDK: `Hostpanel.Sdk` **3.10.0** from nuget.org, pinned in `Directory.Packages.props`.
-- Host: Hostpanel 0.7.0 or later, the first release that reads the `provisioningPanelLogin` capability the manifest declares.
+- SDK: `Hostpanel.Sdk` **3.11.0** from nuget.org, pinned in `Directory.Packages.props`.
+- Host: Hostpanel 0.8.0 or later, the first release that ships the SDK members the plugin calls (SDK 3.11.0, for `PanelServerAddress`) and reads the `provisioningPanelLogin` capability the manifest declares.
 - Supported panel: the ISPConfig 3.2 line, whose source the argument names and the fault texts were written from. Other
   releases are not tested: a fault whose text differs is thrown, not answered (see Faults).
 - Target: `net8.0`.
@@ -196,7 +196,7 @@ setting is off, but it sends the remote user's password in clear text and is for
 
 ## The host and the remote user's password
 
-The plugin is built to the SDK 3.10.0 contract and uses the host's `IPanelTransport`. The remote user's password is still
+The plugin is built to the SDK 3.11.0 contract and uses the host's `IPanelTransport`. The remote user's password is still
 read from the **API token** field of the server record. The SDK carries it in `PanelServerConnection.Password` since 3.9.0,
 but a host fills that member only from a release that reads it, and a plugin that read it would leave every server saved
 with the password in the API token without a password. Moving the read is a change for the owner to schedule together with
