@@ -209,3 +209,7 @@ The plugin references `Microsoft.Extensions.Configuration` only because the SDK'
 documented plugin contract, and the plugin never reads a setting from it (the manifest declares none): the server and its
 credentials arrive in each call. It is therefore not a use of configuration below the root in the sense of the workspace
 rule, and the package leaves with the base class once the contract no longer needs it.
+
+## Brand assets
+
+The ISPConfig name and logo belong to their owner and are used here only to identify the integration, unaltered. The plugin icon and the mark on the cover are the ISPConfig logo mark, the red and grey monitor published by the project at https://www.ispconfig.org/ (`/assets/img/logo-mark-48.png`, and the same mark in `/assets/img/apple-touch-icon.png`); the icon is the 512 by 512 version of it, checked against that download for shape and exact colours. No logo here is drawn or redrawn.
