@@ -10,7 +10,7 @@ the published `Hostpanel.Sdk` package and implements `IProvisioningPanelPlugin`.
 - Plugin id: `ispconfig`, type `Provisioning`, capabilities `provisioningPanel` and `provisioningPanelLogin`, server module
   `ispconfig`, manifest version 2.
 - SDK: `Hostpanel.Sdk` **3.11.0** from nuget.org, pinned in `Directory.Packages.props`.
-- Host: Hostpanel 0.8.0 or later, the first release that ships the SDK members the plugin calls (SDK 3.11.0, for `PanelServerAddress`) and reads the `provisioningPanelLogin` capability the manifest declares.
+- Host: Hostpanel 0.9.0 or later, the first release that ships the SDK members the plugin calls (SDK 3.11.0, for `PanelServerAddress`) and reads the `provisioningPanelLogin` capability the manifest declares.
 - Supported panel: the ISPConfig 3.2 line, whose source the argument names and the fault texts were written from. Other
   releases are not tested: a fault whose text differs is thrown, not answered (see Faults).
 - Target: `net8.0`.
