@@ -5,8 +5,8 @@ using Innovayse.Hostpanel.Plugins.IspConfig.Tests.Support;
 namespace Innovayse.Hostpanel.Plugins.IspConfig.Tests.Application;
 
 /// <summary>
-/// Single sign on and usage: ISPConfig's remote API offers no sign in link and no usage reading the plugin relies on,
-/// so both answer not supported and neither touches the panel.
+/// Single sign on: ISPConfig's remote API offers no sign in link, so it answers not supported and never touches the
+/// panel.
 /// </summary>
 public sealed class IspConfigNotSupportedTests
 {
@@ -29,23 +29,9 @@ public sealed class IspConfigNotSupportedTests
         Assert.Equal(0, Harness.Transport.ClientsCreated);
     }
 
-    /// <summary>Usage is not supported, and no figure is made up or requested.</summary>
+    /// <summary>Single sign on honours a cancelled token like every other operation.</summary>
     [Fact]
-    public async Task Usage_IsNotSupported_AndSendsNothing()
-    {
-        Harness.Panel.AddClient("acme01");
-
-        var result = await Harness.Provider.GetUsageAsync(ProviderHarness.Account("acme01"), CancellationToken.None);
-
-        Assert.Equal(PanelOperationOutcome.NotSupported, result.Outcome);
-        Assert.Null(result.Usage);
-        Assert.Empty(Harness.Panel.Calls);
-        Assert.Equal(0, Harness.Transport.ClientsCreated);
-    }
-
-    /// <summary>Both operations honour a cancelled token like every other operation.</summary>
-    [Fact]
-    public async Task NotSupportedOperations_Cancelled_PropagateTheCancellation()
+    public async Task Sso_Cancelled_PropagatesTheCancellation()
     {
         using var source = new CancellationTokenSource();
         await source.CancelAsync();
@@ -54,7 +40,5 @@ public sealed class IspConfigNotSupportedTests
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
             () => Harness.Provider.CreateSsoLinkAsync(sso, source.Token));
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => Harness.Provider.GetUsageAsync(ProviderHarness.Account("acme01"), source.Token));
     }
 }

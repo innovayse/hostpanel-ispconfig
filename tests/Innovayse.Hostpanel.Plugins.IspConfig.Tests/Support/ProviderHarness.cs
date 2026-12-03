@@ -85,6 +85,7 @@ internal sealed class ProviderHarness
     /// <param name="domain">The primary domain of the account.</param>
     /// <param name="password">The initial password.</param>
     /// <param name="name">The client's display name, or <see langword="null"/> when the host has none.</param>
+    /// <param name="productOptions">The per product choices, or <see langword="null"/> for a product with none.</param>
     /// <returns>The context.</returns>
     public static PanelCreateAccountContext Create(
         string username = "acme01",
@@ -92,7 +93,8 @@ internal sealed class ProviderHarness
         string? email = "owner@example.test",
         string domain = "example.test",
         string password = SamplePassword,
-        string? name = "Sample Client")
+        string? name = "Sample Client",
+        IReadOnlyDictionary<string, string>? productOptions = null)
     {
         return new PanelCreateAccountContext(
             Server(),
@@ -101,6 +103,9 @@ internal sealed class ProviderHarness
             new PanelPackage(package),
             domain,
             username,
-            password);
+            password)
+        {
+            ProductOptions = productOptions,
+        };
     }
 }

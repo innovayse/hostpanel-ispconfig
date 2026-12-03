@@ -2,8 +2,7 @@ namespace Innovayse.Hostpanel.Plugins.IspConfig.Infrastructure.Configuration;
 
 /// <summary>
 /// The names of the arguments, the record fields and the fixed values of the ISPConfig remote API. The panel's JSON
-/// server hands the members of a request to the PHP function by position, so the order in which a call writes its
-/// arguments is the order of the function's signature, and the names here are those of its parameters.
+/// server reads each member of a request by the name of the PHP function's parameter, and the names here are those.
 /// </summary>
 public static class IspConfigFields
 {
@@ -112,11 +111,38 @@ public static class IspConfigFields
     /// <summary>The web site field that switches TLS on or off.</summary>
     public const string Ssl = "ssl";
 
+    /// <summary>The web site field that asks for a Let's Encrypt certificate.</summary>
+    public const string SslLetsEncrypt = "ssl_letsencrypt";
+
     /// <summary>The web site field that switches the site on or off.</summary>
     public const string Active = "active";
 
     /// <summary>The web site field with the number of the group that owns the site.</summary>
     public const string GroupId = "sys_groupid";
+
+    /// <summary>The usage record field with the disk space a site uses, in kilobytes.</summary>
+    public const string Used = "used";
+
+    /// <summary>The traffic record field with the bytes a host name sent this month.</summary>
+    public const string ThisMonth = "this_month";
+
+    /// <summary>The member of the answer of <c>server_get_app_version</c> that holds the version.</summary>
+    public const string AppVersion = "ispc_app_version";
+
+    /// <summary>The client template field with the disk quota in megabytes.</summary>
+    public const string LimitWebQuota = "limit_web_quota";
+
+    /// <summary>The client template field with the monthly traffic quota in megabytes.</summary>
+    public const string LimitTrafficQuota = "limit_traffic_quota";
+
+    /// <summary>The client template field with the number of mailboxes.</summary>
+    public const string LimitMailbox = "limit_mailbox";
+
+    /// <summary>The client template field with the number of databases.</summary>
+    public const string LimitDatabase = "limit_database";
+
+    /// <summary>The client template field with the number of web sites.</summary>
+    public const string LimitWebDomain = "limit_web_domain";
 
     /// <summary>The value that switches a flag on.</summary>
     public const string Yes = "y";
@@ -135,20 +161,8 @@ public static class IspConfigFields
     /// <summary>The <see cref="VhostType"/> of a site told apart by its host name.</summary>
     public const string NameBasedSite = "name";
 
-    /// <summary>The <see cref="IpAddress"/> that stands for every address of the server.</summary>
-    public const string AnyAddress = "*";
-
     /// <summary>The <see cref="Subdomain"/> value of the <c>www</c> host name.</summary>
     public const string WwwSubdomain = "www";
-
-    /// <summary>The language a new client gets.</summary>
-    public const string DefaultLanguage = "en";
-
-    /// <summary>The theme a new client gets.</summary>
-    public const string DefaultTheme = "default";
-
-    /// <summary>The quota value that means no limit of the site's own; the client's template sets the limits.</summary>
-    public const int Unlimited = -1;
 
     /// <summary>The value of a numeric flag that is off, and of "no reseller".</summary>
     public const int Zero = 0;

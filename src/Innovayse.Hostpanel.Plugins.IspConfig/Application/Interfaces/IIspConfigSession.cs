@@ -45,6 +45,20 @@ public interface IIspConfigSession : IAsyncDisposable
     /// <returns>The domain names, no such client, or a refusal.</returns>
     Task<IspConfigLookup<IReadOnlyList<string>>> ListDomainsAsync(int clientId, CancellationToken ct);
 
+    /// <summary>
+    /// Reads the disk and traffic figures of the web sites of a client (<c>quota_get_by_user</c> and
+    /// <c>trafficquota_get_by_user</c>).
+    /// </summary>
+    /// <param name="clientId">The panel's number for the client.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The reading in bytes, or a refusal.</returns>
+    Task<IspConfigReply<IspConfigUsageReading>> ReadUsageAsync(int clientId, CancellationToken ct);
+
+    /// <summary>Reads the version of the ISPConfig installation.</summary>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The version text, or <see langword="null"/> when the remote user may not read it or the panel gave none.</returns>
+    Task<string?> ReadVersionAsync(CancellationToken ct);
+
     /// <summary>Adds a client.</summary>
     /// <param name="client">The client to add.</param>
     /// <param name="ct">Cancellation token.</param>

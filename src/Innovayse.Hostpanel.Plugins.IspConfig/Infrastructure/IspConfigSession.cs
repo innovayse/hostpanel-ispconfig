@@ -125,18 +125,44 @@ internal sealed class IspConfigSession : IIspConfigSession
     }
 
     /// <inheritdoc/>
+    public async Task<IspConfigReply<IspConfigUsageReading>> ReadUsageAsync(int clientId, CancellationToken ct)
+    {
+        var arguments = NewArguments();
+        arguments[IspConfigFields.ClientId] = clientId;
+        var sites = await ReplyAsync(IspConfigMethods.QuotaGetByUser, arguments, ReadQuotas, null, ct);
+        if (!sites.TryGet(out var siteQuotas, out var refusal))
+        {
+            return IspConfigReply<IspConfigUsageReading>.Refuse(refusal);
+        }
+
+        var trafficArguments = NewArguments();
+        trafficArguments[IspConfigFields.ClientId] = clientId;
+        var traffic = await ReplyAsync(IspConfigMethods.TrafficQuotaGetByUser, trafficArguments, ReadTraffic, null, ct);
+        return traffic.TryGet(out var entries, out var trafficRefusal)
+            ? IspConfigReply<IspConfigUsageReading>.Accept(IspConfigWireMapper.ToUsage(siteQuotas, entries))
+            : IspConfigReply<IspConfigUsageReading>.Refuse(trafficRefusal);
+    }
+
+    /// <inheritdoc/>
+    public async Task<string?> ReadVersionAsync(CancellationToken ct)
+    {
+        var version = await ReplyAsync(IspConfigMethods.ServerGetAppVersion, NewArguments(), ReadVersion, null, ct);
+        return version.TryGet(out var read, out _) && read.Length > 0 ? read : null;
+    }
+
+    /// <inheritdoc/>
     public Task<IspConfigReply<int>> AddClientAsync(IspConfigNewClient client, CancellationToken ct)
     {
         var arguments = NewArguments();
-        arguments[IspConfigFields.ResellerId] = IspConfigFields.Zero;
+        arguments[IspConfigFields.ResellerId] = client.Options.ResellerId;
         arguments[IspConfigFields.Params] = new JsonObject
         {
             [IspConfigFields.ContactName] = client.ContactName,
             [IspConfigFields.Email] = client.Email,
             [IspConfigFields.Username] = client.Username,
             [IspConfigFields.Password] = client.Password,
-            [IspConfigFields.Language] = IspConfigFields.DefaultLanguage,
-            [IspConfigFields.UserTheme] = IspConfigFields.DefaultTheme,
+            [IspConfigFields.Language] = client.Options.Language,
+            [IspConfigFields.UserTheme] = client.Options.Theme,
             [IspConfigFields.TemplateMaster] = client.PackageId,
             [IspConfigFields.TemplateAdditional] = string.Empty,
         };
@@ -148,24 +174,28 @@ internal sealed class IspConfigSession : IIspConfigSession
     {
         var arguments = NewArguments();
         arguments[IspConfigFields.ClientId] = clientId;
+        var options = domain.Options;
+        var tls = options.LetsEncrypt;
         arguments[IspConfigFields.Params] = new JsonObject
         {
-            [IspConfigFields.ServerId] = domain.WebServerId,
-            [IspConfigFields.IpAddress] = IspConfigFields.AnyAddress,
+            [IspConfigFields.ServerId] = options.WebServerId ?? domain.WebServerId,
+            [IspConfigFields.IpAddress] = options.IpAddress,
             [IspConfigFields.Domain] = domain.Domain,
             [IspConfigFields.Type] = IspConfigFields.PrimarySite,
             [IspConfigFields.ParentDomainId] = IspConfigFields.Zero,
             [IspConfigFields.VhostType] = IspConfigFields.NameBasedSite,
-            [IspConfigFields.HdQuota] = IspConfigFields.Unlimited,
-            [IspConfigFields.TrafficQuota] = IspConfigFields.Unlimited,
+            [IspConfigFields.HdQuota] = options.DiskQuotaMb,
+            [IspConfigFields.TrafficQuota] = options.TrafficQuotaMb,
             [IspConfigFields.Cgi] = IspConfigFields.No,
             [IspConfigFields.Ssi] = IspConfigFields.No,
             [IspConfigFields.Suexec] = IspConfigFields.Yes,
             [IspConfigFields.ErrorDocs] = IspConfigFields.One,
             [IspConfigFields.IsSubdomainWww] = IspConfigFields.One,
             [IspConfigFields.Subdomain] = IspConfigFields.WwwSubdomain,
-            [IspConfigFields.Php] = IspConfigFields.Yes,
-            [IspConfigFields.Ssl] = IspConfigFields.No,
+            [IspConfigFields.Php] = Flag(options.Php),
+            // A Let's Encrypt certificate is served over TLS, so asking for one switches TLS on with it.
+            [IspConfigFields.Ssl] = Flag(tls),
+            [IspConfigFields.SslLetsEncrypt] = Flag(tls),
             [IspConfigFields.Active] = IspConfigFields.Yes,
         };
         arguments[IspConfigFields.ReadOnly] = false;
@@ -349,6 +379,71 @@ internal sealed class IspConfigSession : IIspConfigSession
         }
 
         return packages;
+    }
+
+    /// <summary>Reads the site records of the answer of <c>quota_get_by_user</c>.</summary>
+    /// <param name="element">The value the call returned: a list of records, or an empty value for a client with no site.</param>
+    /// <returns>The records; empty when there is no site.</returns>
+    /// <exception cref="IspConfigApiException">An entry does not have the shape of a site record.</exception>
+    private static IReadOnlyList<IspConfigQuotaWire> ReadQuotas(JsonElement element)
+    {
+        var sites = new List<IspConfigQuotaWire>();
+        if (element.ValueKind != JsonValueKind.Array)
+        {
+            return sites;
+        }
+
+        foreach (var record in element.EnumerateArray())
+        {
+            sites.Add(Deserialize<IspConfigQuotaWire>(record));
+        }
+
+        return sites;
+    }
+
+    /// <summary>Reads the host name entries of the answer of <c>trafficquota_get_by_user</c>.</summary>
+    /// <param name="element">
+    /// The value the call returned: a record keyed by host name, or an empty list for a client with no site (PHP prints an
+    /// empty array as a list).
+    /// </param>
+    /// <returns>One entry per host name; empty when there is none.</returns>
+    /// <exception cref="IspConfigApiException">An entry does not have the shape of a traffic record.</exception>
+    private static IReadOnlyList<IspConfigTrafficWire> ReadTraffic(JsonElement element)
+    {
+        var entries = new List<IspConfigTrafficWire>();
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            return entries;
+        }
+
+        foreach (var property in element.EnumerateObject())
+        {
+            entries.Add(Deserialize<IspConfigTrafficWire>(property.Value));
+        }
+
+        return entries;
+    }
+
+    /// <summary>Reads the version out of the answer of <c>server_get_app_version</c>.</summary>
+    /// <param name="element">The value the call returned: a record with the version, or nothing.</param>
+    /// <returns>The version text, or an empty text when the answer holds none, because a reply never holds a null.</returns>
+    private static string ReadVersion(JsonElement element)
+    {
+        if (element.ValueKind != JsonValueKind.Object || !element.TryGetProperty(IspConfigFields.AppVersion, out var value))
+        {
+            return string.Empty;
+        }
+
+        var text = IspConfigJson.ReadText(value);
+        return IspConfigInputRules.IsSendable(text) ? text : string.Empty;
+    }
+
+    /// <summary>Writes a flag the way the panel keeps it.</summary>
+    /// <param name="on">Whether the flag is on.</param>
+    /// <returns><c>y</c> or <c>n</c>.</returns>
+    private static string Flag(bool on)
+    {
+        return on ? IspConfigFields.Yes : IspConfigFields.No;
     }
 
     /// <summary>Reads the number the panel gave a new client.</summary>
