@@ -26,7 +26,7 @@ public sealed class IspConfigConnectionTests
     }
 
     /// <summary>
-    /// A reachable panel with accepted credentials connects, reports its client count and no version, and the session
+    /// A reachable panel with accepted credentials connects, reports its client count and version, and the session
     /// is signed out.
     /// </summary>
     [Fact]
@@ -39,7 +39,7 @@ public sealed class IspConfigConnectionTests
 
         Assert.Equal(PanelConnectionOutcome.Connected, result.Outcome);
         Assert.Equal(2, result.AccountCount);
-        Assert.Null(result.Version);
+        Assert.Equal("3.2.11", result.Version);
         Assert.Equal(0, Harness.Panel.OpenSessions);
         Assert.Equal(1, Harness.Panel.SignOuts);
     }
@@ -51,7 +51,7 @@ public sealed class IspConfigConnectionTests
         await TestAsync();
 
         var methods = Harness.Panel.Calls.Select(call => call.Method).ToArray();
-        Assert.Equal(new[] { "login", "client_get_all", "logout" }, methods);
+        Assert.Equal(new[] { "login", "client_get_all", "server_get_app_version", "logout" }, methods);
     }
 
     /// <summary>A server without a remote user or password is not configured, and nothing is sent.</summary>
@@ -190,5 +190,30 @@ public sealed class IspConfigConnectionTests
             () => Harness.Provider.TestConnectionAsync(
                 new PanelTestConnectionContext(ProviderHarness.Server()),
                 source.Token));
+    }
+
+    /// <summary>A remote user that may not read the version still connects, with no version.</summary>
+    [Fact]
+    public async Task TestConnection_VersionNotPermitted_ConnectsWithoutAVersion()
+    {
+        Harness.Panel.Deny("server_get_app_version");
+
+        var result = await TestAsync();
+
+        Assert.Equal(PanelConnectionOutcome.Connected, result.Outcome);
+        Assert.Null(result.Version);
+    }
+
+    /// <summary>A panel that answers the version call with a fault the plugin does not know still connects, with no version.</summary>
+    [Fact]
+    public async Task TestConnection_VersionAnswersAnUnknownFault_ConnectsWithoutAVersion()
+    {
+        Harness.Panel.FaultFor["server_get_app_version"] = "something_else";
+
+        var result = await TestAsync();
+
+        Assert.Equal(PanelConnectionOutcome.Connected, result.Outcome);
+        Assert.Null(result.Version);
+        Assert.Equal(0, Harness.Panel.OpenSessions);
     }
 }

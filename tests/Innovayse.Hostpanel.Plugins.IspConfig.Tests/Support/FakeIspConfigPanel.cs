@@ -98,6 +98,12 @@ internal sealed class FakeIspConfigPanel : HttpMessageHandler
     /// <summary>Gets every client template the panel holds.</summary>
     public List<FakeTemplate> Templates { get; } = [];
 
+    /// <summary>Gets or sets the version the panel reports, or <see langword="null"/> for an answer without one.</summary>
+    public string? AppVersion { get; set; } = "3.2.11";
+
+    /// <summary>Gets the numbers of the web servers the panel holds.</summary>
+    public HashSet<int> WebServerIds { get; } = [DefaultWebServer];
+
     /// <summary>Gets every request the plugin sent, in order.</summary>
     public List<RecordedCall> Calls { get; } = [];
 
@@ -327,6 +333,11 @@ internal sealed class FakeIspConfigPanel : HttpMessageHandler
             ["template_id"] = template.Id.ToString(CultureInfo.InvariantCulture),
             ["template_name"] = template.Name,
             ["template_type"] = template.Type,
+            ["limit_web_quota"] = template.WebQuotaMb.ToString(CultureInfo.InvariantCulture),
+            ["limit_traffic_quota"] = template.TrafficQuotaMb.ToString(CultureInfo.InvariantCulture),
+            ["limit_mailbox"] = template.Mailboxes.ToString(CultureInfo.InvariantCulture),
+            ["limit_database"] = template.Databases.ToString(CultureInfo.InvariantCulture),
+            ["limit_web_domain"] = template.WebDomains.ToString(CultureInfo.InvariantCulture),
         };
     }
 
@@ -406,7 +417,7 @@ internal sealed class FakeIspConfigPanel : HttpMessageHandler
             case "client_templates_get_all":
                 return Ok(new JsonArray(Templates.Select(Template).ToArray()));
             case "client_add":
-                return CreateClient(body["params"]?.AsObject());
+                return CreateClient(body["params"]?.AsObject(), body);
             case "client_update":
                 return Update(IntOf(body["client_id"]), body["params"]?.AsObject());
             case "client_delete_everything":
@@ -418,6 +429,12 @@ internal sealed class FakeIspConfigPanel : HttpMessageHandler
 
                 Clients.Remove(doomed);
                 return Ok(true);
+            case "quota_get_by_user":
+                return Quota(IntOf(body["client_id"]));
+            case "trafficquota_get_by_user":
+                return Traffic(IntOf(body["client_id"]));
+            case "server_get_app_version":
+                return Ok(new JsonObject { ["ispc_app_version"] = AppVersion });
             case "sites_web_domain_get":
                 return Sites(body["primary_id"]?.AsObject());
             case "sites_web_domain_add":
@@ -465,8 +482,9 @@ internal sealed class FakeIspConfigPanel : HttpMessageHandler
     /// own administrator, is refused with the two lines the real panel reports for it and nothing is written.
     /// </summary>
     /// <param name="fields">The fields.</param>
+    /// <param name="body">The whole request body, which carries the reseller.</param>
     /// <returns>The envelope with the new client's number, or the fault of a rejected write.</returns>
-    private JsonObject CreateClient(JsonObject? fields)
+    private JsonObject CreateClient(JsonObject? fields, JsonObject body)
     {
         var username = fields?["username"]?.GetValue<string>();
         var template = IntOf(fields?["template_master"]);
@@ -481,6 +499,8 @@ internal sealed class FakeIspConfigPanel : HttpMessageHandler
         }
 
         var client = AddClient(username, template, false, null);
+        client.ClientFields = fields!.DeepClone().AsObject();
+        client.ResellerId = IntOf(body["reseller_id"]);
         client.Password = fields?["password"]?.GetValue<string>() ?? string.Empty;
         return Ok(client.Id.ToString(CultureInfo.InvariantCulture));
     }
@@ -550,12 +570,65 @@ internal sealed class FakeIspConfigPanel : HttpMessageHandler
         var domain = fields?["domain"]?.GetValue<string>();
         if (domain is null
             || Clients.Any(candidate => candidate.Domains.Contains(domain))
-            || IntOf(fields?["server_id"]) != client.WebServerId)
+            || !WebServerIds.Contains(IntOf(fields?["server_id"])))
         {
             return Fault(InvalidCode);
         }
 
         client.Domains.Add(domain);
+        client.SiteFields.Add(fields!.DeepClone().AsObject());
         return Ok("900");
+    }
+
+    /// <summary>
+    /// Answers <c>quota_get_by_user</c> the way the panel does: one record per site with the disk reading of the
+    /// monitor (kilobytes, empty when not measured) added to the site row, every value as text.
+    /// </summary>
+    /// <param name="clientId">The client's number.</param>
+    /// <returns>The envelope with the records; an empty list for a client without a site.</returns>
+    private JsonObject Quota(int clientId)
+    {
+        var client = Clients.FirstOrDefault(candidate => candidate.Id == clientId);
+        var rows = client is null
+            ? Array.Empty<JsonNode?>()
+            : client.Domains
+                .Select(domain => (JsonNode?)new JsonObject
+                {
+                    ["domain"] = domain,
+                    ["used"] = client.DiskUsedKb?.ToString(CultureInfo.InvariantCulture),
+                    ["hd_quota"] = client.DiskQuotaMb.ToString(CultureInfo.InvariantCulture),
+                    ["traffic_quota"] = client.TrafficQuotaMb.ToString(CultureInfo.InvariantCulture),
+                })
+                .ToArray();
+        return Ok(new JsonArray(rows));
+    }
+
+    /// <summary>
+    /// Answers <c>trafficquota_get_by_user</c>: a record keyed by host name, or an empty list (PHP's empty array) for
+    /// a client with no site.
+    /// </summary>
+    /// <param name="clientId">The client's number.</param>
+    /// <returns>The envelope.</returns>
+    private JsonObject Traffic(int clientId)
+    {
+        var client = Clients.FirstOrDefault(candidate => candidate.Id == clientId);
+        if (client is null || client.Domains.Count == 0)
+        {
+            return Ok(new JsonArray());
+        }
+
+        var entries = new JsonObject();
+        foreach (var domain in client.Domains)
+        {
+            var entry = new JsonObject { ["domain_id"] = "900" };
+            if (client.TrafficBytes is { } bytes)
+            {
+                entry["this_month"] = bytes.ToString(CultureInfo.InvariantCulture);
+            }
+
+            entries[domain] = entry;
+        }
+
+        return Ok(entries);
     }
 }

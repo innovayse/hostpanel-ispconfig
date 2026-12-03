@@ -23,4 +23,29 @@ internal sealed record IspConfigTemplateWire
     [JsonPropertyName(IspConfigFields.TemplateType)]
     [JsonConverter(typeof(IspConfigTextConverter))]
     public string? TemplateType { get; init; }
+
+    /// <summary>Gets the disk quota in megabytes; <c>-1</c> is unlimited.</summary>
+    [JsonPropertyName(IspConfigFields.LimitWebQuota)]
+    [JsonConverter(typeof(IspConfigTextConverter))]
+    public string? LimitWebQuota { get; init; }
+
+    /// <summary>Gets the monthly traffic quota in megabytes; <c>-1</c> is unlimited.</summary>
+    [JsonPropertyName(IspConfigFields.LimitTrafficQuota)]
+    [JsonConverter(typeof(IspConfigTextConverter))]
+    public string? LimitTrafficQuota { get; init; }
+
+    /// <summary>Gets the number of mailboxes; <c>-1</c> is unlimited.</summary>
+    [JsonPropertyName(IspConfigFields.LimitMailbox)]
+    [JsonConverter(typeof(IspConfigTextConverter))]
+    public string? LimitMailbox { get; init; }
+
+    /// <summary>Gets the number of databases; <c>-1</c> is unlimited.</summary>
+    [JsonPropertyName(IspConfigFields.LimitDatabase)]
+    [JsonConverter(typeof(IspConfigTextConverter))]
+    public string? LimitDatabase { get; init; }
+
+    /// <summary>Gets the number of web sites; <c>-1</c> is unlimited.</summary>
+    [JsonPropertyName(IspConfigFields.LimitWebDomain)]
+    [JsonConverter(typeof(IspConfigTextConverter))]
+    public string? LimitWebDomain { get; init; }
 }

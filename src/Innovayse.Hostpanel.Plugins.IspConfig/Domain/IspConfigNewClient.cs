@@ -16,6 +16,9 @@ public sealed record IspConfigNewClient(
     string Email,
     int PackageId)
 {
+    /// <summary>Gets the language, theme and reseller of the client; the defaults when the product sets none.</summary>
+    public IspConfigSiteOptions Options { get; init; } = IspConfigSiteOptions.Defaults;
+
     /// <summary>Prints the record without its password, so the generated <c>ToString</c> never reveals it.</summary>
     /// <param name="builder">The builder the generated <c>ToString</c> is assembling.</param>
     /// <returns>Always <see langword="true"/>: members are written.</returns>

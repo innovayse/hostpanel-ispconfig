@@ -37,6 +37,15 @@ internal static class IspConfigJson
         return int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out number);
     }
 
+    /// <summary>Reads a whole number, possibly negative, that is written as text.</summary>
+    /// <param name="text">The text, or <see langword="null"/>.</param>
+    /// <param name="number">The number, set when the text is a whole number that fits.</param>
+    /// <returns><see langword="true"/> when the text is a whole number with an optional leading minus.</returns>
+    public static bool TryReadSigned(string? text, out long number)
+    {
+        return long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out number);
+    }
+
     /// <summary>Reads a value that is a JSON text.</summary>
     /// <param name="element">The value.</param>
     /// <returns>The text, or <see langword="null"/> when the value is not a non-empty text.</returns>

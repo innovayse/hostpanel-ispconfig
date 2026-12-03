@@ -41,4 +41,13 @@ public static class IspConfigMethods
 
     /// <summary>Adds a web site.</summary>
     public const string SitesWebDomainAdd = "sites_web_domain_add";
+
+    /// <summary>Reads the disk usage of the web sites of a client, one record per site.</summary>
+    public const string QuotaGetByUser = "quota_get_by_user";
+
+    /// <summary>Reads the traffic of the web sites of a client, one record per host name.</summary>
+    public const string TrafficQuotaGetByUser = "trafficquota_get_by_user";
+
+    /// <summary>Reads the version of the ISPConfig installation.</summary>
+    public const string ServerGetAppVersion = "server_get_app_version";
 }

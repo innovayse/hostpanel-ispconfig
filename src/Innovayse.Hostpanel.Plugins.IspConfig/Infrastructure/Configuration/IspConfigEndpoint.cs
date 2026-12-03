@@ -6,7 +6,7 @@ namespace Innovayse.Hostpanel.Plugins.IspConfig.Infrastructure.Configuration;
 
 /// <summary>
 /// Where one ISPConfig server answers and the remote user the plugin signs in as. The user name is an ISPConfig remote
-/// user and the secret is that user's password, which the host keeps in the server's API token. The secret never
+/// user and the secret is that user's password, which the host keeps in the server's password (or, on a server saved earlier, its API token). The secret never
 /// appears in <see cref="ToString"/>.
 /// </summary>
 public sealed class IspConfigEndpoint
@@ -39,7 +39,7 @@ public sealed class IspConfigEndpoint
     /// <summary>Builds the endpoint of a server the host saved.</summary>
     /// <param name="server">
     /// The server: host name, optional port, the HTTPS setting, the remote user in the user name and its password in
-    /// the API token.
+    /// the password member, or in the API token when the password is empty.
     /// </param>
     /// <returns>
     /// The endpoint, or <see langword="null"/> when the host name, the port, the user or the password cannot be used:
@@ -47,10 +47,13 @@ public sealed class IspConfigEndpoint
     /// </returns>
     public static IspConfigEndpoint? TryCreate(PanelServerConnection server)
     {
-        var blank = string.IsNullOrWhiteSpace(server.Username) || string.IsNullOrWhiteSpace(server.ApiToken);
-        if (blank
-            || !IspConfigInputRules.IsSendable(server.Username)
-            || !IspConfigInputRules.IsSendable(server.ApiToken))
+        // The password has its own member since SDK 3.9.0; a server saved before a host filled it keeps the password in
+        // the API token, so that stays the fallback and no saved server loses its credential.
+        var secret = string.IsNullOrWhiteSpace(server.Password) ? server.ApiToken : server.Password;
+        if (!IspConfigInputRules.IsSendable(server.Username)
+            || !IspConfigInputRules.IsSendable(secret)
+            || string.IsNullOrWhiteSpace(server.Username)
+            || string.IsNullOrWhiteSpace(secret))
         {
             return null;
         }
@@ -66,7 +69,7 @@ public sealed class IspConfigEndpoint
             return null;
         }
 
-        return new IspConfigEndpoint(baseAddress, server.Username, server.ApiToken);
+        return new IspConfigEndpoint(baseAddress, server.Username, secret);
     }
 
     /// <summary>Builds the address of one remote function.</summary>

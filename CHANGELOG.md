@@ -6,6 +6,21 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-03
+
+### Added
+
+- Usage: the plugin reads the disk and traffic of an account from `quota_get_by_user` and `trafficquota_get_by_user`, summed over its sites and reported in bytes with the sites' limits (it answered `NotSupported` before).
+- Package listing: the plugin implements `IProvisioningPanelPackagesPlugin` and lists the main client templates with their disk, traffic, mailbox, database and web site limits. The manifest lists `provisioningPanelPackages`.
+- The connection test reports the panel version from `server_get_app_version`.
+- Product options of a create set the site quotas, address, PHP and Let's Encrypt, the client's language and theme, the web server and the reseller (see the README). Without options the values sent are the ones sent before, plus `ssl_letsencrypt` set to `n`.
+
+### Changed
+
+- Built on Hostpanel.Sdk 3.19.0; `minHostVersion` is now 0.12.0 and `plugin.json` names the SDK in `sdkPackageVersion`.
+- The remote user's password is read from `PanelServerConnection.Password`, with the API token as the fallback for a server saved earlier.
+- The README no longer lists host gaps that are closed, names the features the SDK cannot carry, and records the units of the usage figures.
+
 ## [1.2.0]
 
 ### Changed

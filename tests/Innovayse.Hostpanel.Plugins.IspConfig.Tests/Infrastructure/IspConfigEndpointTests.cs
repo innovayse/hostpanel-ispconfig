@@ -134,4 +134,40 @@ public sealed class IspConfigEndpointTests
         Assert.DoesNotContain(ProviderHarness.SamplePassword, text, StringComparison.Ordinal);
         Assert.Contains("remote-admin", text, StringComparison.Ordinal);
     }
+
+    /// <summary>The password member of the server is the remote user's password, and wins over the API token.</summary>
+    [Fact]
+    public void TryCreate_PasswordMember_IsTheSecret()
+    {
+        var server = new PanelServerConnection(
+            7, "server-one", "isp.example.test", null, null, true, "remote-admin", null, "old-token-1", Password: "member-secret-2");
+
+        var endpoint = IspConfigEndpoint.TryCreate(server);
+
+        Assert.NotNull(endpoint);
+        Assert.Equal("member-secret-2", endpoint.CreateLoginArguments()["password"]!.GetValue<string>());
+    }
+
+    /// <summary>A server saved with the password in the API token keeps working, and an empty password member does not hide it.</summary>
+    [Fact]
+    public void TryCreate_NoPasswordMember_FallsBackToTheApiToken()
+    {
+        var server = new PanelServerConnection(
+            7, "server-one", "isp.example.test", null, null, true, "remote-admin", null, "token-secret-3", Password: " ");
+
+        var endpoint = IspConfigEndpoint.TryCreate(server);
+
+        Assert.NotNull(endpoint);
+        Assert.Equal("token-secret-3", endpoint.CreateLoginArguments()["password"]!.GetValue<string>());
+    }
+
+    /// <summary>A server with neither a password nor a token is not configured.</summary>
+    [Fact]
+    public void TryCreate_NoSecretAtAll_IsNull()
+    {
+        var server = new PanelServerConnection(
+            7, "server-one", "isp.example.test", null, null, true, "remote-admin", null, null, Password: null);
+
+        Assert.Null(IspConfigEndpoint.TryCreate(server));
+    }
 }

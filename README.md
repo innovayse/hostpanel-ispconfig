@@ -7,10 +7,10 @@ A provisioning plugin for [Hostpanel](https://github.com/innovayse/hostpanel) th
 server. It is owned and published by Innovayse. It is an external plugin: a separate .NET class library that references only
 the published `Hostpanel.Sdk` package and implements `IProvisioningPanelPlugin`.
 
-- Plugin id: `ispconfig`, type `Provisioning`, capabilities `provisioningPanel` and `provisioningPanelLogin`, server module
+- Plugin id: `ispconfig`, type `Provisioning`, capabilities `provisioningPanel`, `provisioningPanelLogin` and `provisioningPanelPackages`, server module
   `ispconfig`, manifest version 2.
-- SDK: `Hostpanel.Sdk` **3.11.0** from nuget.org, pinned in `Directory.Packages.props`.
-- Host: Hostpanel 0.9.0 or later, the first release that ships the SDK members the plugin calls (SDK 3.11.0, for `PanelServerAddress`) and reads the `provisioningPanelLogin` capability the manifest declares.
+- SDK: `Hostpanel.Sdk` **3.19.0** from nuget.org, pinned in `Directory.Packages.props`.
+- Host: Hostpanel 0.12.0 or later, the first release that ships SDK 3.19.0 (`minHostVersion` 0.12.0, `sdkPackageVersion` 3.19.0 in the manifest).
 - Supported panel: the ISPConfig 3.2 line, whose source the argument names and the fault texts were written from. Other
   releases are not tested: a fault whose text differs is thrown, not answered (see Faults).
 - Target: `net8.0`.
@@ -21,6 +21,8 @@ the published `Hostpanel.Sdk` package and implements `IProvisioningPanelPlugin`.
 One plugin instance serves every ISPConfig server. The host sends the server with each call, and the plugin keeps no state.
 A hosting account is an ISPConfig **client** with one web site. The provisioning reference of an account is the client's user
 name, which the host chooses before the first create. The package is a **main client template**, matched by its name.
+
+The product can refine the site and the client through the product options of a create (see Product options).
 
 Every operation opens one session on the server (`login`) and ends it (`logout`) on every path: success, refusal, failure and
 cancellation. The sign out runs on its own ten second limit, so a cancelled call still releases its session, and a sign out
@@ -42,8 +44,9 @@ cancellation, unless the caller cancelled.
 | Change password | `client_get_by_username`, `client_get`, `client_update` with `password` | |
 | Login details | `client_get_by_username`, `client_get`, `client_get_groupid`, `sites_web_domain_get` | The client's user name, the first site of the account, the server's address and the address of the panel's login page, with no password: ISPConfig never reveals one. An unknown client is `NotFound`. |
 | Single sign on | none | `NotSupported`: ISPConfig's remote API has no function that issues a sign in link. Nothing is sent. |
-| Usage | none | `NotSupported`: the remote API has `quota_get_by_user` and `trafficquota_get_by_user`, but the shape of what they answer and the units of its figures could not be checked without a server, so no figure is reported from them and nothing is sent. |
-| Test connection | `login`, `client_get_all`, `logout` | Never throws for a panel that cannot be reached. The version is not reported. |
+| Usage | `client_get_by_username`, `client_get`, `quota_get_by_user`, `trafficquota_get_by_user` | Summed over the client's web sites and reported in bytes. Disk used is the `used` figure of the panel's monitor, which `quota_get_by_user` gives in kilobytes (the panel's own screen turns it into KB and MB the same way); the traffic of the current month is `this_month` of `trafficquota_get_by_user`, in bytes. Limits are the sites' `hd_quota` and `traffic_quota` in megabytes; a site without a cap (-1) leaves the limit out, because the account is then not capped. A disk the monitor has not measured yet is not reported. |
+| Test connection | `login`, `client_get_all`, `server_get_app_version`, `logout` | Never throws for a panel that cannot be reached. The version comes from the same session; a remote user that may not read it (permission `server_get`) still connects, without a version. |
+| List packages | `client_templates_get_all` | The main templates with the limits they carry: disk and traffic quota (megabytes, reported in bytes), mailboxes, databases and web sites. A limit of -1 is left out. A name used by two templates is listed once, as the create picks the first. |
 | List accounts | `client_get_all`, `client_templates_get_all`, `client_get` | Pages of 50 in client number order; the cursor is the number of the last client of the page. A client that vanished since the listing is left out. The domain is not read, so it is reported as unknown. |
 
 Every call is one `POST` of a JSON body to `/remote/json.php?<function>`. The query string is the function name and
@@ -135,12 +138,29 @@ when the server's SSL setting is on.
 
 The remote user needs these functions: `client_get_by_username`, `client_get`, `client_get_all`, `client_get_groupid`,
 `client_templates_get_all`, `client_add`, `client_update`, `client_delete_everything`, `sites_web_domain_get` and
-`sites_web_domain_add`. The panel checks `client_get_groupid` against the permission `client_get_id`
+`sites_web_domain_add`, plus `quota_get_by_user`, `trafficquota_get_by_user` and `server_get_app_version` (permission `server_get`) for usage and the version. The panel checks `client_get_groupid` against the permission `client_get_id`
 (`remote.d/client.inc.php`), so the remote user needs `client_get_id` as well.
 
-## Settings
+## Settings and product options
 
-None. Everything the plugin needs arrives with the server.
+The plugin has no settings of its own: the server and its credentials arrive with each call. What differs per product
+arrives as the product options of a create, all optional, and is validated before any request (an unusable value refuses
+the create with `Other` and sends nothing):
+
+| Option | Meaning | Default |
+|---|---|---|
+| `diskQuotaMb` | disk quota of the site in megabytes, or `-1` | `-1` (the client template limits) |
+| `trafficQuotaMb` | monthly traffic quota of the site in megabytes, or `-1` | `-1` |
+| `ipAddress` | `*` or one IP address the site listens on | `*` |
+| `php` | `y` or `n` | `y` |
+| `letsEncrypt` | `y` asks for a Let's Encrypt certificate and switches TLS on, `n` | `n` |
+| `language` | panel language of the client, two lower case letters | `en` |
+| `theme` | panel theme of the client | `default` |
+| `webServerId` | web server the site is placed on | the client's default web server |
+| `resellerId` | number of the reseller client the new client is placed under | none |
+
+The other site fields (CGI, SSI, suexec, error documents, the `www` alias) are fixed documented values in
+`IspConfigFields` and `IspConfigSession`.
 
 ## Assumptions to verify against a real ISPConfig
 
@@ -149,9 +169,13 @@ settles is stated above (faults, a repeated create, argument names, the permissi
 rest on a test server before the first release:
 
 - ISPConfig's remote API has no function that issues a sign in link, which is why single sign on answers `NotSupported`.
-- `quota_get_by_user` (disk) and `trafficquota_get_by_user` (traffic) answer lists of records per site. Check on a test
-  server which members hold the used and the allowed figures and in which unit, then report usage from them. Until that is
-  checked, usage answers `NotSupported` instead of guessing a unit.
+- `quota_get_by_user` answers one record per site (the site row with `used`, `soft`, `hard` and `files` of the monitor added;
+  `used` in kilobytes) and `trafficquota_get_by_user` answers a record per host name with `this_month` in bytes; both read
+  from the ISPConfig source (`quota_lib.inc.php`, `remote.d/sites.inc.php`). Not yet run on a live server: check the units
+  on a test server.
+- `server_get_app_version` answers `{"ispc_app_version": "<version>"}` for server 0 and needs the permission `server_get`.
+- `client_templates_get_all` carries the limit fields `limit_web_quota`, `limit_traffic_quota` (megabytes),
+  `limit_mailbox`, `limit_database` and `limit_web_domain`, with -1 for unlimited.
 - The answer of every function is the envelope `{"code": "...", "message": "...", "response": ...}`, and `code` is `ok`
   for a call that ran.
 - The texts of Faults above are those of the 3.2 source. A panel of another release, or a patched one, may word them
@@ -194,13 +218,18 @@ name and port and of nothing else, and the plugin never builds a client of its o
 setting off, a panel must serve a certificate that the host trusts, for example one from a public authority. Plain HTTP works when the server's SSL
 setting is off, but it sends the remote user's password in clear text and is for tests only.
 
-## The host and the remote user's password
+## The remote user's password
 
-The plugin is built to the SDK 3.11.0 contract and uses the host's `IPanelTransport`. The remote user's password is still
-read from the **API token** field of the server record. The SDK carries it in `PanelServerConnection.Password` since 3.9.0,
-but a host fills that member only from a release that reads it, and a plugin that read it would leave every server saved
-with the password in the API token without a password. Moving the read is a change for the owner to schedule together with
-the host release and a note to operators; until then the token field is the source.
+The remote user's password is read from the server's **Password** member (SDK 3.9.0; hosts from 0.12.0 fill it). A server
+saved earlier with the password in the **API token** keeps working: the token is used when the password is empty.
+
+## What the plugin does not do
+
+ISPConfig can also manage mail domains and mailboxes, DNS zones, databases, cron jobs, Let's Encrypt on later sites, alias
+domains, FTP and shell users. The SDK 3.19.0 provisioning contract has no way for a plugin to offer such extra account
+actions to the host, so they are not implemented. The account listing reads one client record per account
+(`client_get`), because `client_get_all` answers only numbers and the remote API has no bulk read; the domain is not read
+there and is reported as unknown.
 
 ## Dependencies
 

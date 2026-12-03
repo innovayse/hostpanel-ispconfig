@@ -14,8 +14,8 @@ public interface IIspConfigGateway
     /// Signs in on a server and returns the session. Disposing the session signs out again, also when the work failed.
     /// </summary>
     /// <param name="server">
-    /// The server the host saved: host name, optional port, the HTTPS setting, the remote user and, in the API token,
-    /// its password.
+    /// The server the host saved: host name, optional port, the HTTPS setting, the remote user and its password (the
+    /// password member, or the API token of a server saved earlier).
     /// </param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The open session; the caller disposes it.</returns>

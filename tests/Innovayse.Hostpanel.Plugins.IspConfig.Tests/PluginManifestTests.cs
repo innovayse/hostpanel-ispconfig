@@ -54,7 +54,12 @@ public sealed class PluginManifestTests
         var manifest = Load();
 
         Assert.Equal(
-            new[] { PluginCapabilities.ProvisioningPanel, PluginCapabilities.ProvisioningPanelLogin },
+            new[]
+            {
+                PluginCapabilities.ProvisioningPanel,
+                PluginCapabilities.ProvisioningPanelLogin,
+                PluginCapabilities.ProvisioningPanelPackages,
+            },
             manifest.Capabilities.ToArray());
         Assert.Equal(new[] { "ispconfig" }, manifest.ServerModules.ToArray());
         Assert.Empty(PluginServerModules.Validate(manifest.ServerModules));
@@ -69,6 +74,7 @@ public sealed class PluginManifestTests
         Assert.Equal(typeof(IspConfigProvisioningProvider), type);
         Assert.True(typeof(IProvisioningPanelPlugin).IsAssignableFrom(type));
         Assert.True(typeof(IProvisioningPanelLoginPlugin).IsAssignableFrom(type));
+        Assert.True(typeof(IProvisioningPanelPackagesPlugin).IsAssignableFrom(type));
     }
 
     /// <summary>
@@ -130,11 +136,16 @@ public sealed class PluginManifestTests
     }
 
     /// <summary>
-    /// The plugin asks the transport for the client of a server (SDK 3.7.0), builds the server address with <c>PanelServerAddress</c> (SDK 3.11.0), and declares the login capability (SDK 3.9.0), so it needs a host that ships the SDK that has all three: 0.9.0, the first host release that ships SDK 3.11.0. An older host would throw a missing type or method error or refuse the manifest.
+    /// The plugin is built on SDK 3.19.0 (the package listing, the product options and the server password it reads are
+    /// all older or equal), so it asks for host 0.12.0, the first release that ships it, and names the SDK in
+    /// <c>sdkPackageVersion</c>. An older host would throw a missing type or method error or refuse the manifest.
     /// </summary>
     [Fact]
-    public void Manifest_MinHostVersion_IsTheFirstHostThatReadsTheDeclaredCapabilities()
+    public void Manifest_MinHostVersion_IsTheFirstHostThatShipsTheSdkMembersTheCodeCalls()
     {
-        Assert.Equal("0.9.0", Load().MinHostVersion);
+        var manifest = Load();
+
+        Assert.Equal("0.12.0", manifest.MinHostVersion);
+        Assert.Equal("3.19.0", manifest.SdkPackageVersion);
     }
 }

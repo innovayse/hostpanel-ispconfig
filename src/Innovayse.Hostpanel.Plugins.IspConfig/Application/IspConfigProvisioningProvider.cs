@@ -30,12 +30,11 @@ namespace Innovayse.Hostpanel.Plugins.IspConfig.Application;
 /// fixed texts of the panel's source and never by the rest of a sentence that can echo what the caller sent.
 /// </para>
 /// <para>
-/// ISPConfig has no function that issues a sign in link and the figures its remote API reports for a client are not a
-/// usage reading this plugin relies on, so single sign on and usage are answered as not supported, and nothing is sent
-/// for them.
+/// ISPConfig has no function that issues a sign in link, so single sign on is answered as not supported and nothing is
+/// sent for it. Usage is read from <c>quota_get_by_user</c> and <c>trafficquota_get_by_user</c>.
 /// </para>
 /// </remarks>
-public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IProvisioningPanelLoginPlugin
+public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IProvisioningPanelLoginPlugin, IProvisioningPanelPackagesPlugin
 {
     /// <summary>The plugin id as declared in plugin.json.</summary>
     public const string PluginId = "ispconfig";
@@ -45,8 +44,14 @@ public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IP
     /// </summary>
     public const int AccountsPerPage = 50;
 
+    /// <summary>The number of bytes in a megabyte, the unit of the quotas of a client template.</summary>
+    private const long BytesPerMegabyte = 1024 * 1024;
+
     /// <summary>The door to the servers, which opens one session per operation.</summary>
     private readonly IIspConfigGateway _gateway;
+
+    /// <summary>The clock that stamps the moment a usage figure was read.</summary>
+    private readonly TimeProvider _timeProvider;
 
     /// <summary>Initializes the provider; called by the plugin activator through its one public constructor.</summary>
     /// <param name="configuration">The configuration the host composed; it holds no server data.</param>
@@ -73,6 +78,7 @@ public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IP
         : base(PluginId, configuration, logger)
     {
         _gateway = new IspConfigGateway(transport, timeProvider, Logger);
+        _timeProvider = timeProvider;
     }
 
     /// <inheritdoc/>
@@ -87,6 +93,15 @@ public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IP
             return PanelCreateResult.Refused(invalid);
         }
 
+        // A choice of the product the panel would misread is refused like any other input, before anything is sent.
+        if (!IspConfigSiteOptions.TryParse(context.ProductOptions, out var options))
+        {
+            Logger.LogWarning(
+                "ISPConfig refused the create of service {ServiceId}: a product option is not acceptable.",
+                context.Service.ServiceId);
+            return PanelCreateResult.Refused(PanelRefusalReason.Other);
+        }
+
         await using var session = await _gateway.OpenSessionAsync(context.Server, ct);
 
         // The user name is the key of the create: an account that is already there, finished or half finished, is
@@ -95,7 +110,7 @@ public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IP
         var existing = await session.FindClientAsync(context.Username, ct);
         if (existing.TryGet(out var client))
         {
-            return await CompleteExistingAsync(session, client, context, ct);
+            return await CompleteExistingAsync(session, client, context, options, ct);
         }
 
         if (existing.TryGetRefusal(out var denied))
@@ -120,7 +135,10 @@ public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IP
             context.Password,
             ContactName(context),
             email,
-            package.Id);
+            package.Id)
+        {
+            Options = options,
+        };
         var added = await session.AddClientAsync(newClient, ct);
         if (!added.TryGet(out var clientId, out var refusal))
         {
@@ -128,7 +146,7 @@ public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IP
             var winner = await session.FindClientAsync(context.Username, ct);
             if (winner.TryGet(out var concurrent))
             {
-                return await CompleteExistingAsync(session, concurrent, context, ct);
+                return await CompleteExistingAsync(session, concurrent, context, options, ct);
             }
 
             Logger.LogWarning(
@@ -144,7 +162,7 @@ public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IP
             throw new IspConfigApiException(IspConfigFailure.Inconsistent);
         }
 
-        var domain = new IspConfigNewDomain(createdClient.WebServerId, context.DomainName);
+        var domain = new IspConfigNewDomain(createdClient.WebServerId, context.DomainName) { Options = options };
         var site = await session.AddDomainAsync(clientId, domain, ct);
         if (site.TryGetRefusal(out var siteRefusal))
         {
@@ -324,13 +342,58 @@ public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IP
 
     /// <inheritdoc/>
     /// <remarks>
-    /// The remote API reports no usage reading this plugin relies on, so nothing is sent and no figure is made up.
+    /// The figures are summed over the client's web sites: the disk space from <c>quota_get_by_user</c> (kilobytes, as
+    /// the panel's monitor measures it) and the traffic of the current month from <c>trafficquota_get_by_user</c>
+    /// (bytes), with the limits from the same site records (megabytes). The panel measures the disk only periodically,
+    /// so a figure it has not measured yet is not reported.
     /// </remarks>
-    public Task<PanelUsageResult> GetUsageAsync(PanelAccountContext context, CancellationToken ct)
+    public async Task<PanelUsageResult> GetUsageAsync(PanelAccountContext context, CancellationToken ct)
     {
-        return ct.IsCancellationRequested
-            ? Task.FromCanceled<PanelUsageResult>(ct)
-            : Task.FromResult(PanelUsageResult.NotSupported());
+        if (!IspConfigUsernames.IsValid(context.Service.ProvisioningRef))
+        {
+            return PanelUsageResult.NotFound();
+        }
+
+        await using var session = await _gateway.OpenSessionAsync(context.Server, ct);
+        var lookup = await session.FindClientAsync(context.Service.ProvisioningRef, ct);
+        if (!lookup.TryGet(out var client))
+        {
+            return lookup.TryGetRefusal(out var denied) ? PanelUsageResult.Refused(denied) : PanelUsageResult.NotFound();
+        }
+
+        var reading = await session.ReadUsageAsync(client.ClientId, ct);
+        if (!reading.TryGet(out var figures, out var refusal))
+        {
+            return PanelUsageResult.Refused(refusal);
+        }
+
+        return PanelUsageResult.Read(new PanelUsage(
+            figures.DiskUsedBytes,
+            figures.DiskLimitBytes,
+            figures.BandwidthUsedBytes,
+            figures.BandwidthLimitBytes,
+            _timeProvider.GetUtcNow()));
+    }
+
+    /// <inheritdoc/>
+    public async Task<ValueResult<IReadOnlyList<PanelPackageDetails>, PanelRefusalReason>> ListPackagesAsync(
+        PanelListPackagesContext context,
+        CancellationToken ct)
+    {
+        await using var session = await _gateway.OpenSessionAsync(context.Server, ct);
+        var listing = await session.ListPackagesAsync(ct);
+        if (!listing.TryGet(out var offered, out var refusal))
+        {
+            return ValueResult<IReadOnlyList<PanelPackageDetails>, PanelRefusalReason>.Refused(refusal);
+        }
+
+        // The listing promises a name that is unique, and a template name is not unique in ISPConfig; the first of a
+        // name is the one a create by that name picks, so it is the one listed.
+        IReadOnlyList<PanelPackageDetails> packages = offered
+            .DistinctBy(package => package.Name, StringComparer.Ordinal)
+            .Select(ToDetails)
+            .ToList();
+        return ValueResult<IReadOnlyList<PanelPackageDetails>, PanelRefusalReason>.Done(packages);
     }
 
     /// <inheritdoc/>
@@ -344,7 +407,7 @@ public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IP
             var clients = await session.ListClientIdsAsync(ct);
             if (clients.TryGet(out var ids, out var refusal))
             {
-                return PanelConnectionTestResult.Connected(null, ids.Count);
+                return PanelConnectionTestResult.Connected(await ReadVersionAsync(session, ct), ids.Count);
             }
 
             // A remote user that signs in but may not list clients cannot run this plugin's operations, which is a
@@ -424,6 +487,39 @@ public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IP
         return PanelAccountListResult.Page(accounts, next);
     }
 
+    /// <summary>Reads the panel version for the connection test; a panel that does not tell it is still connected.</summary>
+    /// <param name="session">The open session.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The version, or <see langword="null"/>.</returns>
+    private async Task<string?> ReadVersionAsync(IIspConfigSession session, CancellationToken ct)
+    {
+        try
+        {
+            return await session.ReadVersionAsync(ct);
+        }
+        catch (IspConfigApiException failure)
+        {
+            // The version is only for display, so a panel that answers this one call strangely does not fail the test.
+            Logger.LogWarning("ISPConfig did not report its version ({Failure}).", failure.Failure);
+            return null;
+        }
+    }
+
+    /// <summary>Turns a client template into the listing entry the host shows, in bytes.</summary>
+    /// <param name="package">The template.</param>
+    /// <returns>The entry; a limit the template does not set is empty.</returns>
+    private static PanelPackageDetails ToDetails(IspConfigPackage package)
+    {
+        return new PanelPackageDetails(
+            package.Name,
+            package.DiskLimitMb * BytesPerMegabyte,
+            package.TrafficLimitMb * BytesPerMegabyte,
+            null,
+            package.MailboxesLimit,
+            package.DatabasesLimit,
+            package.DomainsLimit);
+    }
+
     /// <summary>
     /// Checks the inputs of a create that the panel would misread, each against the reason that fits it, before
     /// anything is sent.
@@ -492,6 +588,7 @@ public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IP
     /// <param name="session">The open session.</param>
     /// <param name="client">The client the user name belongs to.</param>
     /// <param name="context">The create being repeated.</param>
+    /// <param name="options">The product's choices for the site, used when the site still has to be added.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
     /// <c>AlreadyApplied</c> with the reference and the account's domain, so the host can tell its own earlier attempt
@@ -502,6 +599,7 @@ public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IP
         IIspConfigSession session,
         IspConfigClient client,
         PanelCreateAccountContext context,
+        IspConfigSiteOptions options,
         CancellationToken ct)
     {
         var domains = await session.ListDomainsAsync(client.ClientId, ct);
@@ -515,7 +613,7 @@ public sealed class IspConfigProvisioningProvider : ProvisioningProviderBase, IP
             return PanelCreateResult.AlreadyExists(client.Username, names[0], session.ControlPanelUrl);
         }
 
-        var domain = new IspConfigNewDomain(client.WebServerId, context.DomainName);
+        var domain = new IspConfigNewDomain(client.WebServerId, context.DomainName) { Options = options };
         var site = await session.AddDomainAsync(client.ClientId, domain, ct);
         return site.TryGetRefusal(out var refusal)
             ? PanelCreateResult.Refused(refusal)
